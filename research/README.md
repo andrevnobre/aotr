@@ -6,6 +6,7 @@ Phase 0 research code (Python, managed with [uv](https://docs.astral.sh/uv/)).
 uv run python -m aotr_research.download             # fetch all datasets into ../data/
 uv run python -m aotr_research.datacard retailrocket  # raw statistics for a data card
 uv run python -m aotr_research.preprocess retailrocket  # sessions + train/valid/test into ../data/processed/
+uv run python -m aotr_research.run retailrocket markov2 --grid beta1=2,5,10 beta2=1,2,5,10  # tune on validation
 uv run pytest                                         # tests
 ```
 

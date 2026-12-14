@@ -234,6 +234,7 @@ class Report:
     thresholds: dict[str, list[dict[str, float]]] = field(default_factory=dict)
     calibration: list[dict[str, float]] = field(default_factory=list)
     ece: float = float("nan")
+    diagnostics: dict[str, object] = field(default_factory=dict)
 
     def markdown(self) -> str:
         cols = [f"Hit@{k}" for k in KS] + [f"MRR@{MRR_K}", "coverage"] + [f"waste@{k}" for k in KS] + ["unseen"]
@@ -263,6 +264,8 @@ class Report:
         for title, slices in self.breakdowns.items():
             lines += ["", f"## By {title} (micro)", "", head]
             lines += [row(label, m) for label, m in slices.items() if m]
+        if self.diagnostics:
+            lines += ["", "## Model diagnostics", ""] + [f"- {k}: {v}" for k, v in self.diagnostics.items()]
         lines += ["", "## Speculating above a confidence threshold", ""]
         if not self.probabilistic:
             lines.append(
@@ -325,6 +328,8 @@ def evaluate(
     }
     category = metrics(cases, "cat_rank", "cat_n_preds") if item_category is not None else None
     report = Report(dataset, split, model.name, model.params(), metrics(cases), breakdowns, category)
+    if hasattr(model, "diagnostics"):
+        report.diagnostics = model.diagnostics()
     if getattr(model, "scores_are_probabilities", False):
         report.probabilistic = True
         report.thresholds = {
