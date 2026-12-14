@@ -29,6 +29,6 @@
 
 - **Native sessions**, already cut by the retailer.
 - **The `category` field is a click context, not a product category.** `0` = missing (49.5%), `S` = special offer (32.6%), `1`–`12` = real category (17.6%), long numbers = brand (0.2%). The category breakdown will only be meaningful on a minority of clicks.
-- **Large.** 33M rows; most papers use the most recent 1/64 or 1/4 of the training data. We should decide whether to do the same (comparable with papers) or use all of it.
+- **Large.** 33M rows. Most papers use only the most recent 1/64 or 1/4 of the training data. **Decision: we use the full 6 months.** Our numbers are therefore not directly comparable with papers that use those fractions.
 - **Densest catalogue of the three.** Fewer items and more clicks per item, so Markov rows are much better populated than in RetailRocket or Diginetica.
 - **Timezone.** Same 03:00 UTC boundary as RetailRocket.
