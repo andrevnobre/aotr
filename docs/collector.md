@@ -66,3 +66,21 @@ Batches are sent every 5 s, after 20 events, and when the page becomes hidden (`
 ## Tests
 
 `npm test` (jsdom: paths, snapshot, sessions, the full flow with fake timers) and `node e2e/run.mjs` after `npm run build` (real Chromium, a minimal SPA, beacons received by a local server).
+
+## Ingestion (issue #12)
+
+Code in [`server/`](../server): Vercel Functions plus Postgres (Neon). Background in study note 06.
+
+- `POST /collect` validates the batch, checks that the site exists and is active and that the request's `Origin` is on the site's allowlist, and writes everything in one statement. It answers `204` with no body, `400` for a bad envelope, `403` for an unknown site or origin. Single bad events are dropped and logged.
+- **Duplicates:** `views`, `links` and `readies` are keyed by page-view id and `clicks` by page view, target and time. A batch delivered twice changes nothing.
+- **Time:** `ts` is the shopper's clock and `received` the server's. Calendar windows (gate weeks, retention) use `received`.
+- **Tables:** `sites`, `views`, `links`, `readies` and `clicks`, in [`server/db/schema.sql`](../server/db/schema.sql). There are no IPs, user agents or cookies.
+- **Retention:** a daily cron deletes rows received more than 180 days ago (`RETENTION_DAYS`).
+- **The script** is built from `client/` and served at `/aotr.js` (cached for 5 minutes).
+
+```sh
+cd server
+DATABASE_URL=… npm run db:migrate                                  # apply the schema (idempotent)
+DATABASE_URL=… npm run site:add -- <key> "<name>" https://shop.example 0.1
+npm test                                                            # PGlite, no database needed
+```
