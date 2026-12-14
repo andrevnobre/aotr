@@ -20,6 +20,8 @@ export interface SiteConfig {
   threshold: number;
   holdout: number;
   canon: Array<[string, string]>;
+  /** Path prefixes never speculated on (still predicted and logged). */
+  skip?: string[];
   calib: Array<[number, number]>;
   built: string | null;
 }

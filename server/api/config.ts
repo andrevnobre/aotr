@@ -29,6 +29,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     threshold: s.threshold,
     holdout: s.holdout,
     canon: s.canon,
+    skip: s.skip ?? [],
     calib: policy === "markov2" ? m!.body.calib : [],
     built: m?.built ?? null,
   });

@@ -13,11 +13,12 @@ export interface SiteSettings {
   threshold: number;
   beta1: number;
   beta2: number;
+  skip: string[];
 }
 
 export async function siteSettings(db: Db, key: string): Promise<SiteSettings | null> {
   const rows = await db.query<SiteSettings>(
-    `select key, active, holdout, canon, policy, enabled, budget, threshold, beta1, beta2 from sites where key = $1`,
+    `select key, active, holdout, canon, policy, enabled, budget, threshold, beta1, beta2, skip from sites where key = $1`,
     [key],
   );
   return rows[0] ?? null;
@@ -25,7 +26,7 @@ export async function siteSettings(db: Db, key: string): Promise<SiteSettings | 
 
 export async function activeSites(db: Db): Promise<SiteSettings[]> {
   return db.query<SiteSettings>(
-    `select key, active, holdout, canon, policy, enabled, budget, threshold, beta1, beta2 from sites where active`,
+    `select key, active, holdout, canon, policy, enabled, budget, threshold, beta1, beta2, skip from sites where active`,
   );
 }
 

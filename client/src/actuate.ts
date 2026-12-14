@@ -31,7 +31,9 @@ export interface ActContext {
 export function choose(ranked: Candidate[], config: SiteConfig): string[] {
   const budget = Math.max(0, Math.min(10, Math.floor(config.budget)));
   const withP = ranked.length > 0 && ranked.every((c) => c.p != null);
-  const eligible = withP ? ranked.filter((c) => (c.p as number) >= config.threshold) : ranked;
+  const skip = config.skip ?? [];
+  const allowed = ranked.filter((c) => !skip.some((p) => c.path === p || c.path.startsWith(p.endsWith("/") ? p : p + "/")));
+  const eligible = withP ? allowed.filter((c) => (c.p as number) >= config.threshold) : allowed;
   return eligible.slice(0, budget).map((c) => c.path);
 }
 

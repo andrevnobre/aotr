@@ -20,6 +20,11 @@ describe("choose", () => {
     expect(choose(withP, cfg({ threshold: 0.3 }))).toEqual(["/a"]);
     expect(choose(withP, cfg({ budget: 0 }))).toEqual([]);
   });
+  it("never chooses skipped paths", () => {
+    expect(choose(noP, cfg({ skip: ["/a", "/c"] }))).toEqual(["/b", "/d"]);
+    expect(choose([{ path: "/a/1", key: "/a/1", p: null }, ...noP], cfg({ skip: ["/a"] }))).toEqual(["/b", "/c"]);
+  });
+
   it("takes the first `budget` when there are no probabilities", () => {
     expect(choose(noP, cfg({ budget: 3 }))).toEqual(["/a", "/b", "/c"]);
   });

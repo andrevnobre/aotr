@@ -101,3 +101,6 @@ create table if not exists specs (
   received timestamptz not null default now()
 );
 create index if not exists specs_site_received on specs (site, received);
+
+-- Paths never speculated on (account, login, cart...): still recorded and predicted.
+alter table sites add column if not exists skip text[] not null default '{}';
