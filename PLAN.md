@@ -15,7 +15,7 @@ aotr's opportunity is to **make personalized speculation safe and cheap**: a cos
 | Phase | Outcome | Adoptable on its own? |
 |---|---|---|
 | 0. Validate | Do we know how predictable next-page navigation is, and at what granularity? | No, it's research |
-| 1. Predictive prerender | Collector, transition model and Speculation Rules emitter. No personalization. | **Yes** |
+| 1. End-to-end flow | Collector, storage, prediction, prefetch actuator and holdout measurement, running on a pilot store. No personalization. | **Yes** |
 | 2. Personalized speculative render | Session-triggered render of predicted pages, cached at the edge with a short TTL | Yes, on top of 1 |
 
 ---
@@ -72,22 +72,30 @@ RetailRocket and at least one of YOOCHOOSE or Diginetica must pass.
 
 ---
 
-**Phase 0 result (2026-12-14): stop.** Gate 0 passed on all three datasets; gates 1a, 1b and 2 and the category pivot failed. Full write-up in [docs/phase0-report.md](docs/phase0-report.md). Phases 1 and 2 below are kept for reference and are on hold.
+**Phase 0 result (2026-12-14): stop.** Gate 0 passed on all three datasets; gates 1a, 1b and 2 and the category pivot failed. Full write-up in [docs/phase0-report.md](docs/phase0-report.md). Phase 2 below is kept for reference and is on hold; Phase 1 was rescoped (see below).
 
 **Next question (frozen 2026-12-14):** does prediction restricted to the links actually on the page beat zero-config baselines and reach the prefetch gate in a real store? Pre-registered in [docs/decision-gate-links.md](docs/decision-gate-links.md); data collection started the same day, result after about 6 weeks.
 
-## Phase 1: Predictive prerender (no personalization)
+## Phase 1: End-to-end flow on a pilot store
 
-Rough scope, to be detailed after the Phase 0 gate:
+**Strategy (2026-12-14):** build the whole flow first, on one real store we control, then chase volume and data. The flow measures its own value from day one with a holdout group, so the extra volume produces evidence, not just training data. The [links gate](docs/decision-gate-links.md) stays frozen and no longer blocks building. It now answers a narrower question: does a model beat the zero-config policy? If not, the product ships with the simple policy.
 
-- Event collector: a tiny client script plus an ingestion endpoint, privacy-first (no PII, aggregate transitions)
-- Model build: a transition graph exported as a compact artifact (JSON or binary), refreshed on a schedule
-- Emitter: generates `<script type="speculationrules">` for the current page, with a probability threshold and eagerness settings
-- Adapters: Next.js first, then plain HTML/JS
-- Demo store and public benchmark: hit rate, latency saved (LCP/INP), wasted prerenders
-- Prior art to study first: Speed Kit's predictive preloading, Guess.js
+The pilot store is a single-page app, so the first actuator is data prefetch. Speculation Rules for multi-page sites come after.
 
-## Phase 2: Personalized speculative render
+Each slice runs on the pilot store before the next one starts.
+
+- [ ] P1-1: **Collector.** A small generic JS snippet: page views, links on the page (visible and header/footer), clicks and timings, sent to aotr's own endpoint, no third-party analytics. No personal data; the session id is random and rotates.
+- [ ] P1-2: **Ingestion and storage.** An endpoint plus Postgres, one site key per store, anonymous sessions, retention limit.
+- [ ] P1-3: **Prediction.** Start with the no-model policy (first visible link) so the flow works end to end. Then Markov2 and Session-kNN with candidates restricted to links on the page, retrained by a daily job that publishes compact per-page tables. Prediction runs in the browser, with no server in the critical path.
+- [ ] P1-4: **Actuator.** For single-page apps: prefetch route data and the route's JS chunk for candidates above the threshold. For multi-page sites (later): `<script type="speculationrules">`. Budget: at most N requests per page view, only score ≥ t, and a remote switch to turn it off without a deploy.
+- [ ] P1-5: **Measurement with a holdout.** For example, 10% of sessions get no speculation. Per navigation: hit or waste, and time until the content shows. The value is the difference between the groups.
+- [ ] P1-6: **Dashboard.** Hit rate, waste, time saved and volume per store.
+
+After the pilot: package the snippet and adapters for other stores, then go after installs.
+
+Prior art to study: Speed Kit's predictive preloading, Guess.js, quicklink, instant.page.
+
+## Phase 2: Personalized speculative render (on hold)
 
 The core is a **cost-aware speculation scheduler**, not the prediction model. For each candidate page `u` in session `s` it weighs:
 
