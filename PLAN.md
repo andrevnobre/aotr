@@ -67,7 +67,7 @@ RetailRocket and at least one of YOOCHOOSE or Diginetica must pass.
 - [x] P0-5: Baselines: popularity, Markov 1st/2nd order
 - [x] P0-6: Session-kNN
 - [ ] P0-7: Repeat on YOOCHOOSE and Diginetica
-- [ ] P0-9: Time-to-next-click distribution per dataset
+- [x] P0-9: Time-to-next-click distribution per dataset
 - [ ] P0-8: Write-up: results, caveats, go/pivot/stop decision
 
 ---
