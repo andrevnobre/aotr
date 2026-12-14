@@ -61,7 +61,7 @@ Values are derived from study notes 01 and 04 and frozen in a commit (#4) **befo
 
 - [x] P0-1: Python env (uv), dataset download scripts, data card per dataset
 - [x] P0-2: Sessionization and preprocessing (RetailRocket first), train/test split
-- [ ] P0-3: Evaluation harness (metrics, breakdowns, report output)
+- [x] P0-3: Evaluation harness (metrics, breakdowns, report output)
 - [ ] P0-4: Freeze decision-gate thresholds (commit before any model results)
 - [ ] P0-5: Baselines: popularity, Markov 1st/2nd order
 - [ ] P0-6: Session-kNN

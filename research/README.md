@@ -11,4 +11,6 @@ uv run pytest                                         # tests
 
 Downloads need a Kaggle API token in `~/.kaggle/access_token` (or the `KAGGLE_API_TOKEN` environment variable).
 
+Evaluation harness: `aotr_research.evaluate` (every-step, full-catalogue ranking, Markdown report). Models implement its `Model` protocol; reports go to `../data/reports/` and are not committed until the decision gate is frozen (#4).
+
 Data cards: [`datasets/`](datasets/).
