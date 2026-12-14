@@ -1,0 +1,10 @@
+# datasets are downloaded, never committed
+data/*
+!data/README.md
+.venv/
+__pycache__/
+*.ipynb_checkpoints
+node_modules/
+dist/
+.DS_Store
+.env*
