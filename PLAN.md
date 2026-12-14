@@ -4,6 +4,12 @@
 
 A learning project that aims at **real adoption**: it has to drop into the stacks stores already run and deliver value at each phase. It should not need new infrastructure to work.
 
+## Where aotr fits
+
+Predicting the next page and prerendering it in the browser already exists (Speed Kit, Cloudflare Speed Brain, Guess.js; see [docs/prior-art.md](docs/prior-art.md)). Those tools deliberately avoid speculating on **personalized** pages, for three reasons: cost (wasted renders), correctness (session state changes after the speculative render) and side effects (analytics, state-changing requests).
+
+aotr's opportunity is to **make personalized speculation safe and cheap**: a cost-aware scheduler, invalidation when session state changes, and no duplicated work between browser and server. It also covers browsers without the Speculation Rules API (Safari, Firefox) by speculating on the server. Being open source and platform-independent is a differentiator in itself.
+
 ## Phases
 
 | Phase | Outcome | Adoptable on its own? |
@@ -33,6 +39,7 @@ A learning project that aims at **real adoption**: it has to drop into the stack
 - **Temporal split:** train on the earlier days and test on the last N days. No random split, to avoid leakage.
 - **Granularity:** exact item, item category and event type, each evaluated separately.
 - **Metrics:** Hit@1/3/5 and MRR. **Waste ratio** is the share of speculative renders never used. **Coverage** is the share of steps where the model produces any prediction. Every metric is reported by position in the session (1st step vs later) and by returning vs new visitor.
+- **Time to next click:** the distribution of time between a page view and the next one, per step. It tells us whether a speculative render can finish before the click (see study note 04). The datasets have timestamps, so this costs little.
 - **Models**, from simplest to strongest:
   1. Global popularity (floor)
   2. 1st-order Markov (item → item)
@@ -52,13 +59,14 @@ Values are derived from study notes 01 and 04 and frozen in a commit (#4) **befo
 
 ### Tasks
 
-- [ ] P0-1: Python env (uv), dataset download scripts, data card per dataset
+- [x] P0-1: Python env (uv), dataset download scripts, data card per dataset
 - [ ] P0-2: Sessionization and preprocessing (RetailRocket first), train/test split
 - [ ] P0-3: Evaluation harness (metrics, breakdowns, report output)
 - [ ] P0-4: Freeze decision-gate thresholds (commit before any model results)
 - [ ] P0-5: Baselines: popularity, Markov 1st/2nd order
 - [ ] P0-6: Session-kNN
 - [ ] P0-7: Repeat on YOOCHOOSE and Diginetica
+- [ ] P0-9: Time-to-next-click distribution per dataset
 - [ ] P0-8: Write-up: results, caveats, go/pivot/stop decision
 
 ---
@@ -72,23 +80,36 @@ Rough scope, to be detailed after the Phase 0 gate:
 - Emitter: generates `<script type="speculationrules">` for the current page, with a probability threshold and eagerness settings
 - Adapters: Next.js first, then plain HTML/JS
 - Demo store and public benchmark: hit rate, latency saved (LCP/INP), wasted prerenders
+- Prior art to study first: Speed Kit's predictive preloading, Guess.js
 
 ## Phase 2: Personalized speculative render
+
+The core is a **cost-aware speculation scheduler**, not the prediction model. For each candidate page `u` in session `s` it weighs:
+
+```
+score(u, s) = P(u | s) × L(u, s) − λ × C(u, s)
+```
+
+where `P` is the probability of the click, `L` the latency saved if it happens, `C` the cost of rendering it and `λ` how much we care about cost. It also needs the time left before the likely click, how long the content stays valid, and deduplication with what the browser already prerenders.
 
 - On a page view, take the top-k predicted pages for *this* session above the threshold and render them in the background
 - Page split: static shell, precomputed personalized fragments, and volatile data (price and stock fetched live)
 - Edge cache with a short TTL, plus invalidation
 - Segment vs 1:1 personalization boundary, and anonymous visitors
 - Cost model: renders per session vs hits
+- **Correctness:** invalidate speculative results when session state changes (cart, login, address); never speculate on state-changing requests; keep analytics clean
+- **Server-side path for Safari/Firefox:** the result is waiting at the edge when the click arrives, without the Speculation Rules API
+- **Where it pays most:** expensive personalization, such as B2B contract pricing, commercial terms, delivery estimates and regional stock. Measure how heavy the personalized part is before investing; if it is small, prerendering a shared shell (what Speed Kit does) captures most of the gain
+- **Evaluation:** A/B/C test. A = plain SSR, B = predictive browser prerender (what competitors do), C = aotr. aotr must beat B, not only A
+- **Patents:** related filings exist (see prior art). Check them before promoting Phase 2
 
 ---
 
 ## Decisions
 
 - **Name:** aotr, short for "ahead-of-time rendering", by analogy with AOT vs JIT compilation.
-
 - **License:** Apache-2.0. It is permissive, which helps adoption, and includes a patent grant.
-- **Workflow:** study notes first (outside the repo, in English, in `~/study-notes/aotr/`), then Claude implements, then André reviews small PRs.
+- **Workflow:** study notes first (outside the repo, in English, in `~/study-notes/aotr/`), then Claude implements. For now commits go straight to `main`; small PRs may come back later.
 
 ## Open decisions
 
