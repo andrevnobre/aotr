@@ -1,0 +1,88 @@
+# Plan
+
+## Goal
+
+A learning project that aims at **real adoption**: it has to drop into the stacks stores already run and deliver value at each phase. It should not need new infrastructure to work.
+
+## Phases
+
+| Phase | Outcome | Adoptable on its own? |
+|---|---|---|
+| 0. Validate | Do we know how predictable next-page navigation is, and at what granularity? | No, it's research |
+| 1. Predictive prerender | Collector, transition model and Speculation Rules emitter. No personalization. | **Yes** |
+| 2. Personalized speculative render | Session-triggered render of predicted pages, cached at the edge with a short TTL | Yes, on top of 1 |
+
+---
+
+## Phase 0: Validate predictability
+
+**Question:** given a session's history, how often is the next page among our top-k predictions?
+
+### Datasets
+
+| Dataset | Has sessions? | Notes |
+|---|---|---|
+| RetailRocket | No, only `visitorid` and timestamps | Sessionize with a 30-minute inactivity gap. Includes view, add-to-cart and transaction events. |
+| YOOCHOOSE (RecSys Challenge 2015) | Yes | Clicks and buys, with item category |
+| Diginetica (CIKM Cup 2016) | Yes | Product views and search queries |
+
+**Known limitation:** these datasets log *product* events, not full page navigation (PLP, search, cart, home). Item-level predictability is a **lower bound** for the real problem. The datasets also lack the link structure of each page, while a real shopper can only click what is on screen. Both caveats go in the report.
+
+### Evaluation design
+
+- **Temporal split:** train on the earlier days and test on the last N days. No random split, to avoid leakage.
+- **Granularity:** exact item, item category and event type, each evaluated separately.
+- **Metrics:** Hit@1/3/5 and MRR. **Waste ratio** is the share of speculative renders never used. **Coverage** is the share of steps where the model produces any prediction. Every metric is reported by position in the session (1st step vs later) and by returning vs new visitor.
+- **Models**, from simplest to strongest:
+  1. Global popularity (floor)
+  2. 1st-order Markov (item → item)
+  3. 2nd-order Markov with backoff to 1st-order
+  4. Session-kNN (a strong, well-documented baseline in session-based recommendation)
+
+### Decision gate (pre-registered, to be confirmed before results)
+
+Thresholds are **drafts** and get frozen in a commit before the first run:
+
+- **Go to page prerender (Phase 1 as designed):** exact-item Hit@3 ≥ 0.35 on steps 2+ of a session.
+- **Pivot to data prefetch:** exact-item Hit@3 < 0.35 but category Hit@3 ≥ 0.6. In that case we prefetch data/fragments for likely categories, not full pages.
+- **Stop or rethink:** both below threshold.
+
+### Tasks
+
+- [ ] P0-1: Python env (uv), dataset download scripts, data card per dataset
+- [ ] P0-2: Sessionization and preprocessing (RetailRocket first), train/test split
+- [ ] P0-3: Evaluation harness (metrics, breakdowns, report output)
+- [ ] P0-4: Freeze decision-gate thresholds (commit before any model results)
+- [ ] P0-5: Baselines: popularity, Markov 1st/2nd order
+- [ ] P0-6: Session-kNN
+- [ ] P0-7: Repeat on YOOCHOOSE and Diginetica
+- [ ] P0-8: Write-up: results, caveats, go/pivot/stop decision
+
+---
+
+## Phase 1: Predictive prerender (no personalization)
+
+Rough scope, to be detailed after the Phase 0 gate:
+
+- Event collector: a tiny client script plus an ingestion endpoint, privacy-first (no PII, aggregate transitions)
+- Model build: a transition graph exported as a compact artifact (JSON or binary), refreshed on a schedule
+- Emitter: generates `<script type="speculationrules">` for the current page, with a probability threshold and eagerness settings
+- Adapters: Next.js first, then plain HTML/JS
+- Demo store and public benchmark: hit rate, latency saved (LCP/INP), wasted prerenders
+
+## Phase 2: Personalized speculative render
+
+- On a page view, take the top-k predicted pages for *this* session above the threshold and render them in the background
+- Page split: static shell, precomputed personalized fragments, and volatile data (price and stock fetched live)
+- Edge cache with a short TTL, plus invalidation
+- Segment vs 1:1 personalization boundary, and anonymous visitors
+- Cost model: renders per session vs hits
+
+---
+
+## Open decisions
+
+- **Name:** `foresight` is a working name.
+- **License:** proposal is Apache-2.0 (permissive helps adoption and includes a patent grant). This is unlike commerce-db's AGPL.
+- **Workflow:** same as Junction/commerce-db (study notes in Notion first, Claude implements, André reviews small PRs)?
+- **Language split:** Python for Phase 0 research; TypeScript for the Phase 1+ SDK and adapters.
