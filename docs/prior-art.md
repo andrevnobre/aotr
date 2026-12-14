@@ -11,6 +11,7 @@ What already exists close to aotr, checked in December 2026. Each entry says how
 | NitroPack Predictive Navigation | Yes, from navigation history (reported) | Prerender / prefetch (reported) | No: personalized pages excluded (reported) | No |
 | xSpeed Cache SmartPredict | Yes, URL transitions (reported) | Prefetch (reported) | Not identified | No |
 | Guess.js | Yes, Markov model from Google Analytics | Prefetch | No | Yes, unmaintained |
+| ForesightJS | No: predicts the click from pointer, keyboard and scroll, not the destination | None itself: calls the app's callback | No | Yes, MIT |
 | **aotr** | Yes, per session | Prerender | **Yes** (Phase 2) | Yes |
 
 ## Speed Kit
@@ -51,6 +52,16 @@ Reported to learn URL transitions from real visitors and inject speculation rule
 Open source (Google, 2018). Builds a navigation model from Google Analytics data and prefetches the likely next page or JS bundle. The closest prior art to aotr Phase 1, but it is no longer maintained.
 
 - https://github.com/guess-js/guess
+
+## ForesightJS
+
+Open source (MIT, about 2.1k stars in December 2026). It predicts intent at interaction time: on desktop from the mouse trajectory, keyboard (Tab) and scroll; on touch devices it falls back to viewport entry and `touchstart`. When intent is predicted it calls a callback registered per element; the app does the loading. Bindings for React, Vue, Angular, Svelte, Solid, Lit and Astro.
+
+**Why it matters:** it answers a different question from aotr. aotr ranks destinations from the store's navigation graph as soon as the page settles, with seconds of head start. ForesightJS confirms which element is about to be clicked, with a few hundred ms of head start. The two are complementary: history picks the candidates, intent confirms them. That lowers waste but gives up head start. On mobile, which is most e-commerce traffic, it adds little to `first-visible`. For multi-page sites, Speculation Rules `eagerness: "moderate"` (prefetch on hover) gives a similar late stage natively; ForesightJS matters more for single-page apps.
+
+*Verified:* repository README. Trajectory method and bundle size not checked.
+
+- https://github.com/spaansba/ForesightJS
 
 ## Research and patents
 

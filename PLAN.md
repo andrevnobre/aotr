@@ -95,7 +95,9 @@ Each slice runs on the pilot store before the next one starts.
 
 After the pilot: package the snippet and adapters for other stores, then go after installs.
 
-Prior art to study: Speed Kit's predictive preloading, Guess.js, quicklink, instant.page.
+Candidate for the next round, not during the pilot's holdout (it would change the treatment): **a late intent stage.** Prefetch the top pick right away when the model is confident, and let an intent signal confirm the other candidates just before the click: ForesightJS on single-page apps, Speculation Rules `eagerness: "moderate"` on multi-page sites. Run it as a separate arm, so the gain from history and the gain from intent can be told apart. Expect it to help mostly on desktop. See [prior art](docs/prior-art.md#foresightjs).
+
+Prior art to study: Speed Kit's predictive preloading, Guess.js, quicklink, instant.page, ForesightJS.
 
 ## Phase 2: Personalized speculative render (on hold)
 
