@@ -41,11 +41,14 @@ A learning project that aims at **real adoption**: it has to drop into the stack
 
 ### Decision gate (pre-registered, to be confirmed before results)
 
-Thresholds are **drafts** and get frozen in a commit before the first run:
+There is no single threshold. Each phase has its own gate, derived from **cost vs benefit**, because a wasted speculative render costs very different things in each phase. Even a perfect top-3 model wastes at least 2/3 of renders. At Hit@3 = 0.35, about 88% are wasted.
 
-- **Go to page prerender (Phase 1 as designed):** exact-item Hit@3 ≥ 0.35 on steps 2+ of a session.
-- **Pivot to data prefetch:** exact-item Hit@3 < 0.35 but category Hit@3 ≥ 0.6. In that case we prefetch data/fragments for likely categories, not full pages.
-- **Stop or rethink:** both below threshold.
+- **Phase 1 gate (browser prerender):** the cost lands mostly on the shopper's browser (bandwidth, CPU) and lightly on the origin. This tolerates more waste, so the bar is lower.
+- **Phase 2 gate (server-side personalized render):** every wasted render is our compute. This needs a higher bar, or a smaller k (top-1).
+- **Always:** the model must beat global popularity by a minimum margin, otherwise a static "most viewed" list does the job.
+- **Pivot option:** if the exact item is unpredictable but the category is, we prefetch data/fragments per category instead of full pages.
+
+Values are derived from study notes 01 and 04 and frozen in a commit (#4) **before** any model results. Initial reference values, not yet binding: exact-item Hit@3 ≥ 0.35 on steps 2+, category Hit@3 ≥ 0.6.
 
 ### Tasks
 
