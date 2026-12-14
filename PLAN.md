@@ -85,10 +85,11 @@ Rough scope, to be detailed after the Phase 0 gate:
 
 ## Decisions
 
+- **Name:** aheadly. The category is "ahead-of-time rendering", by analogy with AOT vs JIT compilation.
+
 - **License:** Apache-2.0. It is permissive, which helps adoption, and includes a patent grant.
-- **Workflow:** study notes first (outside the repo, in English, in `~/study-notes/foresight/`), then Claude implements, then André reviews small PRs.
+- **Workflow:** study notes first (outside the repo, in English, in `~/study-notes/aheadly/`), then Claude implements, then André reviews small PRs.
 
 ## Open decisions
 
-- **Name:** `foresight` is a working name.
 - **Language split:** Python for Phase 0 research; TypeScript for the Phase 1+ SDK and adapters.
