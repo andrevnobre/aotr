@@ -74,6 +74,8 @@ RetailRocket and at least one of YOOCHOOSE or Diginetica must pass.
 
 **Phase 0 result (2026-12-14): stop.** Gate 0 passed on all three datasets; gates 1a, 1b and 2 and the category pivot failed. Full write-up in [docs/phase0-report.md](docs/phase0-report.md). Phases 1 and 2 below are kept for reference and are on hold.
 
+**Next question (frozen 2026-12-14):** does prediction restricted to the links actually on the page beat zero-config baselines and reach the prefetch gate in a real store? Pre-registered in [docs/decision-gate-links.md](docs/decision-gate-links.md); data collection started the same day, result after about 6 weeks.
+
 ## Phase 1: Predictive prerender (no personalization)
 
 Rough scope, to be detailed after the Phase 0 gate:
