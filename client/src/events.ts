@@ -70,7 +70,19 @@ export interface PredEvent {
   probs: number[];
 }
 
-export type CollectorEvent = ViewEvent | LinksEvent | ClickEvent | ReadyEvent | PredEvent;
+export interface SpecEvent {
+  t: "spec";
+  pid: string;
+  ts: number;
+  /** How it would load: the app's handler, Speculation Rules, or nothing available. */
+  mode: "handler" | "rules" | "none";
+  /** Paths chosen (logged even when not acted on). */
+  paths: string[];
+  acted: boolean;
+  reason: "ok" | "control" | "off" | "save-data" | "no-handler" | "none-eligible";
+}
+
+export type CollectorEvent = ViewEvent | LinksEvent | ClickEvent | ReadyEvent | PredEvent | SpecEvent;
 
 export interface Batch {
   v: 1;

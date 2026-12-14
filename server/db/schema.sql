@@ -88,3 +88,16 @@ create table if not exists preds (
   received timestamptz not null default now()
 );
 create index if not exists preds_site_received on preds (site, received);
+
+-- P1-4: what the actuator decided for each page view (acted on or not).
+create table if not exists specs (
+  pid      text primary key,
+  site     text not null references sites(key),
+  mode     text not null check (mode in ('handler', 'rules', 'none')),
+  paths    text[] not null,
+  acted    boolean not null,
+  reason   text not null,
+  ts       timestamptz not null,
+  received timestamptz not null default now()
+);
+create index if not exists specs_site_received on specs (site, received);

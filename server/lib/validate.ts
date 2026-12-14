@@ -15,7 +15,11 @@ export type Event =
   | { t: "links"; pid: string; ts: number; links: string[]; visible: string[]; chrome: string[]; total: number }
   | { t: "ready"; pid: string; ts: number; ms: number; capped: boolean }
   | { t: "click"; pid: string; ts: number; to: string; idx: number; chrome: boolean; visible: boolean; newTab: boolean }
-  | { t: "pred"; pid: string; ts: number; policy: string; top: string[]; probs: number[] };
+  | { t: "pred"; pid: string; ts: number; policy: string; top: string[]; probs: number[] }
+  | { t: "spec"; pid: string; ts: number; mode: string; paths: string[]; acted: boolean; reason: string };
+
+const SPEC_MODES = new Set(["handler", "rules", "none"]);
+const SPEC_REASONS = new Set(["ok", "control", "off", "save-data", "no-handler", "none-eligible"]);
 
 export interface Batch {
   site: string;
@@ -64,6 +68,10 @@ function parseEvent(e: unknown): Event | null {
         return null;
       }
       return { t: "pred", pid, ts, policy: e.policy, top: e.top, probs: e.probs };
+    case "spec":
+      if (typeof e.mode !== "string" || !SPEC_MODES.has(e.mode) || !isPaths(e.paths, 10) || !isBool(e.acted)) return null;
+      if (typeof e.reason !== "string" || !SPEC_REASONS.has(e.reason)) return null;
+      return { t: "spec", pid, ts, mode: e.mode, paths: e.paths, acted: e.acted, reason: e.reason };
     default:
       return null;
   }

@@ -22,7 +22,10 @@
     go(el.getAttribute("data-nav-target") || el.getAttribute("href"));
   });
   window.addEventListener("popstate", render);
+  // The app's prefetch handler (?rules in the URL leaves it out, to test Speculation Rules).
+  window.__prefetched = [];
+  if (!location.search.includes("rules")) window.aotrPrefetch = (path) => window.__prefetched.push(path);
   render();
 </script>
-<script src="/aotr.js" data-site="e2e" data-endpoint="/collect" data-exclude="/admin" defer></script>
+<script src="/aotr.js" data-site="e2e" data-endpoint="/collect" data-exclude="/admin" data-holdout="0" defer></script>
 </body></html>

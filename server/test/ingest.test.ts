@@ -86,6 +86,15 @@ describe("ingest", () => {
     expect(rows[1]).toMatchObject({ policy: "first-visible", probs: [] });
   });
 
+  it("stores speculation decisions", async () => {
+    const spec = { t: "spec", pid: "pv-1", ts: T, mode: "handler", paths: ["/p/a"], acted: true, reason: "ok" };
+    const bad = { ...spec, pid: "pv-2", reason: "whatever" };
+    expect(await ingest(db, batch([spec, bad]), ORIGIN)).toMatchObject({ inserted: 1, dropped: 1 });
+    expect(await db.query("select mode, paths, acted, reason from specs")).toEqual([
+      { mode: "handler", paths: ["/p/a"], acted: true, reason: "ok" },
+    ]);
+  });
+
   it("ignores a batch delivered twice", async () => {
     await ingest(db, batch([view, links, ready, click]), ORIGIN);
     const again = await ingest(db, batch([view, links, ready, click]), ORIGIN);
@@ -113,7 +122,7 @@ describe("retention", () => {
     clearSiteCache();
     await ingest(db, batch([view, view2, ready]), ORIGIN);
     await db.query("update views set received = now() - interval '200 days' where pid = 'pv-1'");
-    expect(await purgeOld(db, 180)).toEqual({ views: 1, links: 0, readies: 0, clicks: 0, preds: 0 });
+    expect(await purgeOld(db, 180)).toEqual({ views: 1, links: 0, readies: 0, clicks: 0, preds: 0, specs: 0 });
     expect(await db.query("select pid from views")).toEqual([{ pid: "pv-2" }]);
     await expect(purgeOld(db, 7)).rejects.toThrow();
   });

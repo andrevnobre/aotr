@@ -16,7 +16,7 @@ const server = createServer((req, res) => {
   if (req.url === "/aotr.js") return res.end(js);
   if (req.url.startsWith("/config")) {
     res.setHeader("content-type", "application/json");
-    return res.end(JSON.stringify({ v: 1, policy: "markov2", enabled: false, budget: 2, threshold: 0.1, holdout: 0.1, canon: [], calib: [], built: null }));
+    return res.end(JSON.stringify({ v: 1, policy: "markov2", enabled: true, budget: 2, threshold: 0.1, holdout: 0.1, canon: [], calib: [], built: null }));
   }
   if (req.url.startsWith("/next")) {
     res.setHeader("content-type", "application/json");
@@ -32,6 +32,7 @@ const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
 await page.goto(base + "/list");
 await page.waitForTimeout(1800);
+console.log("handler calls on /list:", JSON.stringify(await page.evaluate(() => window.__prefetched)));
 await page.click("#b");
 await page.waitForTimeout(1800);
 await page.click("#c");
@@ -39,6 +40,9 @@ await page.waitForTimeout(300);
 await page.goBack();
 await page.waitForTimeout(1800);
 await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); // visible: no flush
+await page.goto(base + "/list?rules");
+await page.waitForTimeout(1800);
+console.log("speculation rules on /list?rules:", await page.evaluate(() => document.getElementById("aotr-speculation-rules")?.textContent ?? "none"));
 await page.goto("about:blank"); // leaving the site: pagehide/hidden → beacon
 await new Promise((r) => setTimeout(r, 500));
 await browser.close();

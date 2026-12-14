@@ -72,8 +72,15 @@ p as (
     to_timestamp((x->>'ts')::float8 / 1000)
   from e where x->>'t' = 'pred'
   on conflict do nothing returning 1
+),
+s as (
+  insert into specs (pid, site, mode, paths, acted, reason, ts)
+  select x->>'pid', $1, x->>'mode', array(select jsonb_array_elements_text(x->'paths')),
+    (x->>'acted')::boolean, x->>'reason', to_timestamp((x->>'ts')::float8 / 1000)
+  from e where x->>'t' = 'spec'
+  on conflict do nothing returning 1
 )
-select (select count(*) from v) + (select count(*) from l) + (select count(*) from r) + (select count(*) from c) + (select count(*) from p) as inserted`;
+select (select count(*) from v) + (select count(*) from l) + (select count(*) from r) + (select count(*) from c) + (select count(*) from p) + (select count(*) from s) as inserted`;
 
 export async function ingest(db: Db, body: string, origin: string | undefined): Promise<IngestResult> {
   const parsed = parseBatch(body);

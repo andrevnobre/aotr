@@ -30,3 +30,12 @@ Predictions are logged in both groups, so hit rates can be measured whether or n
 | `beta1`, `beta2` | 10, 10 | Backoff strengths (the best on YOOCHOOSE in Phase 0) |
 
 Session-kNN stays in `research/` for the gate's offline evaluation. It needs the session's whole history and a neighbour index on every request, so it isn't served.
+
+## Acting on predictions (issue #14)
+
+Background in study note 08. After ranking, the actuator chooses paths. With probabilities it takes those at or above `threshold`, up to `budget`. Without them it takes the first `budget`. A path is never chosen twice in a page's life. Then it loads them:
+
+- **The app's handler** (single-page apps), `prefetch` option or `window.aotrPrefetch = (path) => …`. It should load the route's code (`import()` of the lazily loaded page) and its data (e.g. TanStack Query `prefetchQuery`). It must only issue reads.
+- **Speculation Rules** (multi-page sites) when no handler is registered and the browser supports them: one `<script type="speculationrules">` with `eagerness: "immediate"`, rewritten on every page.
+
+It does nothing when the session is in the control group, the site's switch (`sites.enabled`) is off, the browser asks to save data (Save-Data or 2G), or nothing can load ahead. Every decision is logged as a `spec` event (`mode`, `paths`, `acted`, `reason`), acted on or not, so the groups can be compared.

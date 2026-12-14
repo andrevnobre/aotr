@@ -1,4 +1,5 @@
 import type { CollectorEvent, Group, ViewKind } from "./events";
+import { createActuator, type PrefetchHandler } from "./actuate";
 import { compileRules, pageKey } from "./keys";
 import { LINK_SELECTOR, inViewport, isChrome, snapshot, targetOf, toPath, type PathOptions, type Snapshot } from "./links";
 import { firstVisible, markov, type Candidate, type SiteConfig } from "./predict";
@@ -36,7 +37,11 @@ export interface CollectorOptions {
   /** Defaults: the endpoint with `/collect` replaced by `/config` and `/next`. */
   configUrl?: string;
   nextUrl?: string;
-  /** Called with the ranked candidates of each settled page (the actuator hooks in here). */
+  /** Speculate on the predictions (subject to the site's remote switch and the holdout). Default true. */
+  speculate?: boolean;
+  /** Loads a path ahead of the click (single-page apps). Default: `window.aotrPrefetch`, else Speculation Rules. */
+  prefetch?: PrefetchHandler;
+  /** Called with the ranked candidates of each settled page. */
   onPredict?: (ranked: Candidate[], ctx: PredictContext) => void;
   /** For tests. */
   fetchJson?: (url: string) => Promise<unknown>;
@@ -83,6 +88,7 @@ export function createCollector(options: CollectorOptions): Collector {
     maxMs: 8000,
     flushMs: 5000,
     predict: true,
+    speculate: true,
     ...options,
   };
   const base = opts.endpoint.replace(/\/collect\/?$/, "");
@@ -106,6 +112,8 @@ export function createCollector(options: CollectorOptions): Collector {
   const cleanups: Array<() => void> = [];
 
   const emit = (e: CollectorEvent) => queue.push(e);
+
+  const act = opts.speculate ? createActuator({ emit: (e) => queue.push(e), handler: opts.prefetch }) : null;
 
   // Site config, fetched once per page load (HTTP-cached for a minute).
   let keyFn: ((p: string) => string) | null = null;
@@ -143,7 +151,9 @@ export function createCollector(options: CollectorOptions): Collector {
     const top = ranked.slice(0, 5);
     const probs = top.every((c) => c.p != null) ? top.map((c) => Math.round((c.p as number) * 1e4) / 1e4) : [];
     emit({ t: "pred", pid: viewPid, ts: Date.now(), policy, top: top.map((c) => c.path), probs });
-    opts.onPredict?.(ranked, { pid: viewPid, group: current.grp, config: cfg, policy });
+    const ctx = { pid: viewPid, group: current.grp, config: cfg, policy };
+    act?.(ranked, ctx);
+    opts.onPredict?.(ranked, ctx);
   }
 
   /** Wait for the DOM to stop changing, then snapshot links and time the navigation. */

@@ -1,6 +1,6 @@
 import type { Db } from "./db.ts";
 
-const TABLES = ["views", "links", "readies", "clicks", "preds"] as const;
+const TABLES = ["views", "links", "readies", "clicks", "preds", "specs"] as const;
 
 export async function purgeOld(db: Db, days: number): Promise<Record<string, number>> {
   if (!Number.isFinite(days) || days < 30) throw new Error(`refusing retention of ${days} days`);
