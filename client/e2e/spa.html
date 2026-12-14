@@ -1,0 +1,28 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>aotr e2e</title></head>
+<body>
+<header><a href="/">Home</a> <a href="/cart">Cart</a></header>
+<main id="main"></main>
+<script>
+  // Minimal SPA router: content arrives 300 ms after the route changes, like an API call.
+  const pages = {
+    "/list": () => '<a href="/p/a" id="a">A</a> <div data-nav-target="/p/b" id="b" style="cursor:pointer">B</div><div style="height:3000px"></div><a href="/p/c">C (below the fold)</a>',
+    "/p/b": () => '<a href="/p/c" id="c">C</a> <a href="/list" id="back">list</a>',
+  };
+  function render() {
+    const main = document.getElementById("main");
+    main.innerHTML = "loading";
+    setTimeout(() => { main.innerHTML = (pages[location.pathname] || (() => "404"))(); }, 300);
+  }
+  function go(path) { history.pushState(null, "", path); render(); }
+  document.addEventListener("click", (e) => {
+    const el = e.target.closest("a[href], [data-nav-target]");
+    if (!el || e.metaKey || e.ctrlKey) return;
+    e.preventDefault();
+    go(el.getAttribute("data-nav-target") || el.getAttribute("href"));
+  });
+  window.addEventListener("popstate", render);
+  render();
+</script>
+<script src="/aotr.js" data-site="e2e" data-endpoint="/collect" data-exclude="/admin" defer></script>
+</body></html>

@@ -1,0 +1,22 @@
+{
+  "name": "@aotr/client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "aotr browser client: navigation collector (prediction and prefetch come later)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "dist/aotr.mjs",
+  "types": "src/index.ts",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.3.0",
+    "playwright": "^1.61.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

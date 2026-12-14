@@ -1,0 +1,68 @@
+# Collector
+
+The browser half of the data flow (issue #11). It records how shoppers move between pages, and what they could have clicked, and sends it to the ingestion endpoint (issue #12). Code in [`client/`](../client). Background in study note 05.
+
+## Install
+
+Plain script tag:
+
+```html
+<script src="https://…/aotr.js" defer
+        data-site="SITE_KEY"
+        data-endpoint="https://…/collect"
+        data-exclude="/admin,/api"
+        data-keep-query="category"></script>
+```
+
+From an app bundle:
+
+```ts
+import { createCollector } from "@aotr/client";
+
+const aotr = createCollector({ site: "SITE_KEY", endpoint: "https://…/collect", exclude: ["/admin"] });
+```
+
+| Option | Default | |
+|---|---|---|
+| `site` | required | Site key |
+| `endpoint` | required | Ingestion URL |
+| `exclude` | `[]` | Path prefixes never recorded, as pages or as links |
+| `keepQuery` | `[]` | Query parameters that define a page. All others, and hashes, are dropped |
+| `holdout` | `0.1` | Share of sessions in the control group |
+| `autoTrack` | `true` | Detect route changes by wrapping `history.pushState`/`replaceState` and `popstate`. Turn off and call `view()` from the router instead |
+| `quietMs`, `maxMs` | 1000, 8000 | A page has settled after `quietMs` without DOM changes, or after `maxMs` |
+
+Cards that navigate by script, without an `<a>`, need `data-nav-target="/path"` on the clickable element. Otherwise they are invisible to the collector.
+
+The script is about 6 KB, 2.8 KB gzipped.
+
+## Sessions and groups
+
+A random session id in `localStorage`, rotated after 30 minutes without activity (the Phase 0 rule). Tabs of the same site share it. The group (`treatment` or `control`) is drawn when the session starts and kept with it. No cookies, no visitor id, no IP, no query strings unless listed.
+
+## Wire format (v1)
+
+`POST {endpoint}`, body as `text/plain` (no CORS preflight) containing JSON:
+
+```json
+{ "v": 1, "site": "SITE_KEY", "sid": "…", "grp": "treatment", "sent": 1765737600000, "events": [ … ] }
+```
+
+Every event has `t` (type), `pid` (page-view id) and `ts` (epoch ms).
+
+| `t` | Fields | When |
+|---|---|---|
+| `view` | `path`, `prev` (page-view id the shopper came from, or null), `kind` (`load`, `route`, `back`) | A page view starts |
+| `links` | `links` (content links in DOM order, deduplicated, ≤ 150), `visible` (subset in the viewport), `chrome` (header/footer/nav links, ≤ 80), `total` | The page has settled |
+| `ready` | `ms` (from the click, or the start of the document, to the last DOM change before settling), `capped` | Same time as `links` |
+| `click` | `to`, `idx` (position in `links`, −1 if not there), `chrome`, `visible`, `newTab` | The shopper follows a link |
+
+`prev` follows real edges, including new tabs: a click that opens a new tab leaves a short-lived hand-off in `localStorage`, and the new tab's first view picks it up. A full page load without a hand-off links to the last view of the same session.
+
+If the shopper leaves before a page settles, that page has a `view` but no `links` or `ready`.
+
+Batches are sent every 5 s, after 20 events, and when the page becomes hidden (`sendBeacon`, falling back to `fetch` with `keepalive`). A batch is split to stay under 48 KB.
+
+## Tests
+
+`npm test` (jsdom: paths, snapshot, sessions, the full flow with fake timers) and `node e2e/run.mjs` after `npm run build` (real Chromium, a minimal SPA, beacons received by a local server).
