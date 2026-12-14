@@ -84,12 +84,14 @@ The pilot store is a single-page app, so the first actuator is data prefetch. Sp
 
 Each slice runs on the pilot store before the next one starts.
 
-- [ ] P1-1: **Collector.** A small generic JS snippet: page views, links on the page (visible and header/footer), clicks and timings, sent to aotr's own endpoint, no third-party analytics. No personal data; the session id is random and rotates.
-- [ ] P1-2: **Ingestion and storage.** An endpoint plus Postgres, one site key per store, anonymous sessions, retention limit.
-- [ ] P1-3: **Prediction.** Start with the no-model policy (first visible link) so the flow works end to end. Then Markov2 and Session-kNN with candidates restricted to links on the page, retrained by a daily job that publishes compact per-page tables. Prediction runs in the browser, with no server in the critical path.
-- [ ] P1-4: **Actuator.** For single-page apps: prefetch route data and the route's JS chunk for candidates above the threshold. For multi-page sites (later): `<script type="speculationrules">`. Budget: at most N requests per page view, only score ≥ t, and a remote switch to turn it off without a deploy.
-- [ ] P1-5: **Measurement with a holdout.** For example, 10% of sessions get no speculation. Per navigation: hit or waste, and time until the content shows. The value is the difference between the groups.
-- [ ] P1-6: **Dashboard.** Hit rate, waste, time saved and volume per store.
+- [x] P1-1: **Collector.** A small generic JS snippet: page views, links on the page (visible and header/footer), clicks and timings, sent to aotr's own endpoint, no third-party analytics. No personal data; the session id is random and rotates.
+- [x] P1-2: **Ingestion and storage.** An endpoint plus Postgres, one site key per store, anonymous sessions, retention limit.
+- [x] P1-3: **Prediction.** Start with the no-model policy (first visible link) so the flow works end to end. Then Markov2 and Session-kNN with candidates restricted to links on the page, retrained by a daily job that publishes compact per-page tables. Prediction runs in the browser, with no server in the critical path.
+- [x] P1-4: **Actuator.** For single-page apps: prefetch route data and the route's JS chunk for candidates above the threshold. For multi-page sites (later): `<script type="speculationrules">`. Budget: at most N requests per page view, only score ≥ t, and a remote switch to turn it off without a deploy.
+- [x] P1-5: **Measurement with a holdout.** For example, 10% of sessions get no speculation. Per navigation: hit or waste, and time until the content shows. The value is the difference between the groups.
+- [x] P1-6: **Dashboard.** Hit rate, waste, time saved and volume per store.
+
+**Status (2026-12-14):** all six slices built and deployed (`server/` on Vercel with Neon, `client/` served as `/aotr.js`). Speculation is switched off (`sites.enabled = false`) until the pilot store runs the collector and its prefetch handler; then it goes on with the 10% holdout. See [docs/collector.md](docs/collector.md) and [docs/prediction.md](docs/prediction.md).
 
 After the pilot: package the snippet and adapters for other stores, then go after installs.
 
