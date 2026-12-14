@@ -5,9 +5,9 @@ Usage:
     uv run python -m aotr_research.run retailrocket markov2 --grid beta1=1,2,5,10 beta2=1,2,5,10
     uv run python -m aotr_research.run retailrocket sknn --calibrate --grid k=50,100 m=500,1000
 
-Runs on the validation split only. The test split is evaluated once, with
-the model chosen on validation (docs/decision-gate.md); that run is a
-separate, deliberate step, not something this script does.
+Runs on the validation split by default. `--test` evaluates the test
+split (model retrained on train + valid). Per docs/decision-gate.md that
+happens once, with settings chosen on validation, so --test refuses a grid.
 
 --grid tries every combination. Among those with expected calibration
 error <= 0.05 on validation (the gate's calibration rule), it picks the
@@ -55,16 +55,20 @@ def gate_metric(report) -> tuple[float, float]:
 def main(argv: list[str]) -> None:
     grid = "--grid" in argv
     calibrate = "--calibrate" in argv
-    argv = [a for a in argv if a not in ("--grid", "--calibrate")]
+    test = "--test" in argv
+    argv = [a for a in argv if a not in ("--grid", "--calibrate", "--test")]
     dataset, model_name, *rest = argv
     params = _parse(rest)
     combos = [dict(zip(params, vals)) for vals in itertools.product(*params.values())] if params else [{}]
     if not grid and len(combos) > 1:
         sys.exit("several values given: add --grid")
-    data = train_and_test(dataset, "valid")
+    if test and (grid or len(combos) > 1):
+        sys.exit("--test runs one setting, chosen on validation: no grid")
+    split = "test" if test else "valid"
+    data = train_and_test(dataset, split)
     results = []
     for combo in combos:
-        report = evaluate(MODELS[model_name](**combo), dataset, "valid", data=data, calibrate=calibrate)
+        report = evaluate(MODELS[model_name](**combo), dataset, split, data=data, calibrate=calibrate)
         hit, mrr = gate_metric(report)
         print(
             f"{model_name} {combo}: hit rate @ t={PREFETCH_T} = {hit:.4f}, MRR@5 = {mrr:.4f}, "
