@@ -78,6 +78,28 @@ describe("collector", () => {
     expect(ready.ms).toBe(400);
   });
 
+  it("waits for a page that renders nothing for a while (lazy route), instead of logging it empty", async () => {
+    document.body.innerHTML = "";
+    start();
+    vi.advanceTimersByTime(2500); // quiet, but nothing rendered yet
+    page(`<a href="/p/a">a</a>`);
+    await flushMicrotasks();
+    vi.advanceTimersByTime(1000);
+    c.flush();
+    const links = rec.events().filter((e) => e.t === "links") as LinksEvent[];
+    expect(links).toHaveLength(1);
+    expect(links[0]).toMatchObject({ links: ["/p/a"], chrome: ["/"] });
+    expect(rec.events().find((e) => e.t === "ready")).toMatchObject({ ms: 2500, capped: false });
+  });
+
+  it("gives up at the cap on a page with no links at all", () => {
+    document.body.innerHTML = "<main>no links here</main>";
+    start();
+    vi.advanceTimersByTime(8000);
+    c.flush();
+    expect(rec.events().find((e) => e.t === "ready")).toMatchObject({ capped: true });
+  });
+
   it("ignores replaceState that keeps the same page", () => {
     start();
     history.replaceState(null, "", "/list?sort=price");

@@ -163,10 +163,16 @@ export function createCollector(options: CollectorOptions): Collector {
     let done = false;
     const finish = (capped: boolean) => {
       if (done) return;
+      if (pid !== viewPid) {
+        cleanup();
+        return;
+      }
+      const snap = snapshot(viewPath, pathOpts);
+      // A page without a single link hasn't rendered yet (e.g. a lazy route
+      // still loading with an empty Suspense fallback): keep waiting, up to the cap.
+      if (snap.total === 0 && !capped) return;
       done = true;
       cleanup();
-      if (pid !== viewPid) return;
-      const snap = snapshot(viewPath, pathOpts);
       lastLinks = snap.links;
       emit({ t: "links", pid: viewPid, ts: Date.now(), ...snap });
       emit({ t: "ready", pid: viewPid, ts: Date.now(), ms: Math.max(0, Math.round(lastChange - startedAt)), capped });
