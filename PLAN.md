@@ -68,9 +68,11 @@ RetailRocket and at least one of YOOCHOOSE or Diginetica must pass.
 - [x] P0-6: Session-kNN
 - [ ] P0-7: Repeat on YOOCHOOSE and Diginetica
 - [x] P0-9: Time-to-next-click distribution per dataset
-- [ ] P0-8: Write-up: results, caveats, go/pivot/stop decision
+- [x] P0-8: Write-up: results, caveats, go/pivot/stop decision
 
 ---
+
+**Phase 0 result (2026-12-14): stop.** Gate 0 passed on all three datasets; gates 1a, 1b and 2 and the category pivot failed. Full write-up in [docs/phase0-report.md](docs/phase0-report.md). Phases 1 and 2 below are kept for reference and are on hold.
 
 ## Phase 1: Predictive prerender (no personalization)
 

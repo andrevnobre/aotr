@@ -9,6 +9,6 @@ Learn the navigation graph of a store (`P(next page | current page, session)`), 
 1. **Prerender the pages a shopper is most likely to open next**, via the browser's Speculation Rules API.
 2. **Speculatively render the personalized version of those pages**, triggered by the session, cached at the edge with a short TTL.
 
-Status: **Phase 0: validating predictability on public datasets.** Nothing here is usable yet.
+Status: **Phase 0 finished: stop.** Next-page navigation on public e-commerce datasets is not predictable enough for speculation to pay off under the pre-registered gate. See [docs/phase0-report.md](docs/phase0-report.md). Phases 1 and 2 are on hold.
 
 See [PLAN.md](PLAN.md).
