@@ -46,23 +46,24 @@ aotr's opportunity is to **make personalized speculation safe and cheap**: a cos
   3. 2nd-order Markov with backoff to 1st-order
   4. Session-kNN (a strong, well-documented baseline in session-based recommendation)
 
-### Decision gate (pre-registered, to be confirmed before results)
+### Decision gate (pre-registered, frozen)
 
-There is no single threshold. Each phase has its own gate, derived from **cost vs benefit**, because a wasted speculative render costs very different things in each phase. Even a perfect top-3 model wastes at least 2/3 of renders. At Hit@3 = 0.35, about 88% are wasted.
+Frozen in [docs/decision-gate.md](docs/decision-gate.md) before any model results. In short: each kind of speculation has its own gate, derived from cost vs benefit (study notes 01 and 04). A candidate is worth rendering only above a break-even probability, so the gates are on **the share of navigations hit when rendering only candidates above a confidence threshold**, with calibrated models, on all steps:
 
-- **Phase 1 gate (browser prerender):** the cost lands mostly on the shopper's browser (bandwidth, CPU) and lightly on the origin. This tolerates more waste, so the bar is lower.
-- **Phase 2 gate (server-side personalized render):** every wasted render is our compute. This needs a higher bar, or a smaller k (top-1).
-- **Always:** the model must beat global popularity by a minimum margin, otherwise a static "most viewed" list does the job.
-- **Pivot option:** if the exact item is unpredictable but the category is, we prefetch data/fragments per category instead of full pages.
+- **Gate 0 (always):** Hit@3 ≥ 1.5× popularity and ≥ popularity + 0.05. Otherwise stop.
+- **Gate 1a, prefetch:** t = 0.10, hit rate ≥ 0.25 with ≤ 3 renders per step. Passing means go to Phase 1.
+- **Gate 1b, prerender:** t = 0.50, hit rate ≥ 0.10. Decides whether Phase 1 ships prerender.
+- **Gate 2, server render (provisional):** top-1, t = 0.65, hit rate ≥ 0.10.
+- **Pivot:** if 1a fails at item level, category Hit@3 ≥ 0.60 means category-level prefetch of data and fragments.
 
-Values are derived from study notes 01 and 04 and frozen in a commit (#4) **before** any model results. Initial reference values, not yet binding: exact-item Hit@3 ≥ 0.35 on steps 2+, category Hit@3 ≥ 0.6.
+RetailRocket and at least one of YOOCHOOSE or Diginetica must pass.
 
 ### Tasks
 
 - [x] P0-1: Python env (uv), dataset download scripts, data card per dataset
 - [x] P0-2: Sessionization and preprocessing (RetailRocket first), train/test split
 - [x] P0-3: Evaluation harness (metrics, breakdowns, report output)
-- [ ] P0-4: Freeze decision-gate thresholds (commit before any model results)
+- [x] P0-4: Freeze decision-gate thresholds (commit before any model results)
 - [ ] P0-5: Baselines: popularity, Markov 1st/2nd order
 - [ ] P0-6: Session-kNN
 - [ ] P0-7: Repeat on YOOCHOOSE and Diginetica
