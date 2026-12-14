@@ -140,13 +140,22 @@ def temporal_split(
     return train, valid, test, cuts
 
 
+def _share(s: pl.Series) -> str:
+    """Share of True among known values, and how many are unknown."""
+    known = s.drop_nulls()
+    if known.len() == 0:
+        return "unknown"
+    out = f"{known.mean():.1%}"
+    return out + (f" of {known.len() / s.len():.0%} known" if known.len() < s.len() else "")
+
+
 def _summary(name: str, df: pl.DataFrame, train_items: set[int] | None) -> str:
     sessions = df["session"].n_unique()
     lens = df.group_by("session").len()["len"]
     row = (
         f"| {name} | {sessions:,} | {df.height:,} | {df.height - sessions:,} | {df['item'].n_unique():,} "
         f"| {lens.mean():.2f} / {lens.median():g} | "
-        f"{df.group_by('session').agg(pl.col('returning').first())['returning'].mean():.1%} |"
+        f"{_share(df.group_by('session').agg(pl.col('returning').first())['returning'])} |"
     )
     if train_items is not None:
         # Targets (steps after the first) whose item never appears in train: guaranteed misses.
@@ -179,20 +188,26 @@ def preprocess_retailrocket() -> None:
         f"| Views kept as steps; add-to-cart / transaction become flags on them | {raw.height:,} | "
         f"{steps.height:,} | {n_actions:,} ({n_actions / raw.height:.1%}) | events → steps |"
     )
+    notes = [
+        f"\nActions: {n_actions:,}, of which {orphaned:,} ({orphaned / n_actions:.1%}) had no earlier view "
+        "of the same item in their session and set no flag (mostly add-to-carts of items the visitor never viewed: likely quick-add from listing pages, which the data does not log).",
+        f"\nSessions: {sess['session'].n_unique():,} after sessionizing (30-min gap) → {{kept:,}} kept.",
+    ]
+    finish("retailrocket", steps, log, notes)
+
+
+def finish(name: str, steps: pl.DataFrame, log: Log, notes: list[str], categories: pl.DataFrame | None = None) -> None:
+    """Shared second half: deduplicate, filter, split, write. `steps` has
+    session, visitor, ts, item, added_to_cart, purchased, returning, sorted
+    by session and time. `{kept}` in a note is replaced by the sessions kept."""
     dedup = drop_consecutive_duplicates(steps)
     log.step("Drop consecutive duplicates", steps, dedup, "steps")
     short = session_length_filter(dedup, 2, 10**9)
     log.step("Drop sessions with 1 step", dedup, short, "steps")
     final = number_steps(session_length_filter(short, 2, MAX_SESSION_STEPS))
     log.step(f"Drop sessions with > {MAX_SESSION_STEPS} steps (bots)", short, final, "steps")
-    log.note(
-        f"\nActions: {n_actions:,}, of which {orphaned:,} ({orphaned / n_actions:.1%}) had no earlier view "
-        "of the same item in their session and set no flag (mostly add-to-carts of items the visitor never viewed: likely quick-add from listing pages, which the data does not log)."
-    )
-    log.note(
-        f"\nSessions: {sess['session'].n_unique():,} after sessionizing (30-min gap) → "
-        f"{final['session'].n_unique():,} kept."
-    )
+    for n in notes:
+        log.note(n.replace("{kept:,}", f"{final['session'].n_unique():,}"))
 
     train, valid, test, cuts = temporal_split(final)
     log.note("\n| Cut | Time (UTC) |\n|---|---|")
@@ -210,19 +225,112 @@ def preprocess_retailrocket() -> None:
     log.note(_summary("test", test, train_valid_items))
     log.note("\nUnseen targets: valid against train; test against train + valid (the final model is retrained on both).")
 
-    out = DATA_DIR / "processed" / "retailrocket"
+    out = DATA_DIR / "processed" / name
     out.mkdir(parents=True, exist_ok=True)
-    for name, df in [("train", train), ("valid", valid), ("test", test)]:
+    for split, df in [("train", train), ("valid", valid), ("test", test)]:
         df.select("session", "visitor", "step", "ts", "item", "added_to_cart", "purchased", "returning").write_parquet(
-            out / f"{name}.parquet"
+            out / f"{split}.parquet"
         )
-    text = "# Preprocessing log: retailrocket\n\n" + "\n".join(log.lines) + "\n"
+    if categories is not None:
+        categories.write_parquet(out / "categories.parquet")
+        items = final["item"].unique()
+        known = items.is_in(categories["item"].implode()).mean()
+        log.note(f"\nCategories: {categories['category'].n_unique():,}; {known:.1%} of kept items have one.")
+    text = f"# Preprocessing log: {name}\n\n" + "\n".join(log.lines) + "\n"
     (out / "preprocess.md").write_text(text)
     print(text)
     print(f"written to {out}")
 
 
-PREPROCESSORS = {"retailrocket": preprocess_retailrocket}
+def flag_purchases(views: pl.DataFrame, buys: pl.DataFrame) -> tuple[pl.DataFrame, int]:
+    """Flag the last view of each bought (session, item). Returns the steps
+    and how many bought pairs had no view of that item in the session."""
+    pairs = buys.select("session", "item").unique()
+    last = views.group_by("session", "item").agg(ts=pl.col("ts").max())
+    flagged = last.join(pairs, on=["session", "item"], how="semi").with_columns(purchased=pl.lit(True))
+    orphaned = pairs.join(last, on=["session", "item"], how="anti").height
+    steps = views.join(flagged, on=["session", "item", "ts"], how="left").with_columns(
+        pl.col("purchased").fill_null(False), added_to_cart=pl.lit(False)
+    )
+    return steps, orphaned
+
+
+def preprocess_yoochoose() -> None:
+    d = DATA_DIR / "yoochoose"
+    raw = pl.read_csv(
+        d / "yoochoose-clicks.dat",
+        has_header=False,
+        new_columns=["session", "ts", "item", "category"],
+        schema_overrides={"category": pl.Utf8},
+    ).with_row_index("_row")
+    views = raw.select(
+        "session",
+        "_row",
+        visitor=pl.col("session"),  # no user id: each session is its own visitor
+        ts=pl.col("ts").str.to_datetime("%Y-%m-%dT%H:%M:%S%.3fZ"),
+        item=pl.col("item"),
+        returning=pl.lit(None, dtype=pl.Boolean),  # unknown without a user id
+    )
+    buys = pl.read_csv(d / "yoochoose-buys.dat", has_header=False, new_columns=["session", "ts", "item", "price", "qty"])
+    steps, orphaned = flag_purchases(views, buys)
+    steps = steps.sort("session", "ts", "_row").drop("_row")
+    log = Log()
+    n_pairs = buys.select("session", "item").unique().height
+    log.note("| Stage | Before | After | Removed | Unit |\n|---|---|---|---|---|")
+    # Category: the click context holds a real category (1-12) on a minority of clicks; take each item's most frequent one.
+    real = raw.filter(pl.col("category").is_in([str(i) for i in range(1, 13)]))
+    categories = (
+        real.group_by("item", "category").len()
+        .sort(["item", "len", "category"], descending=[False, True, False])
+        .group_by("item", maintain_order=True).first()
+        .select("item", "category")
+    )
+    notes = [
+        f"\nPurchases: {n_pairs:,} bought (session, item) pairs; {orphaned:,} had no click on the item in the session and set no flag.",
+        "\nSessions are native; `returning` is unknown (no user id).",
+        "\nCategory per item: its most frequent real category (1–12) in the click context; brand and special-offer contexts are ignored. Only 12 categories: too coarse for the category pivot to mean much.",
+    ]
+    finish("yoochoose", steps, log, notes, categories)
+
+
+def preprocess_diginetica() -> None:
+    d = DATA_DIR / "diginetica"
+    raw = pl.read_csv(d / "train-item-views.csv", separator=";", null_values="NA").with_row_index("_row")
+    views = raw.select(
+        session=pl.col("sessionId"),
+        user=pl.col("userId"),
+        ts=pl.col("eventdate").str.to_date().cast(pl.Datetime) + pl.duration(milliseconds=pl.col("timeframe")),
+        item=pl.col("itemId"),
+        _row=pl.col("_row"),
+    ).sort("session", "ts", "_row")
+    # Returning: a logged-in user with an earlier session (by start time). Anonymous: unknown.
+    starts = views.group_by("session").agg(pl.col("user").first(), start=pl.col("ts").min())
+    starts = starts.with_columns(
+        returning=pl.when(pl.col("user").is_null())
+        .then(None)
+        .otherwise(pl.col("start") > pl.col("start").min().over("user"))
+    )
+    views = views.join(starts.select("session", "returning"), on="session").with_columns(
+        visitor=pl.coalesce(pl.col("user"), -pl.col("session"))
+    )
+    buys = pl.read_csv(d / "train-purchases.csv", separator=";", null_values="NA").select(
+        session=pl.col("sessionId"), item=pl.col("itemId")
+    )
+    steps, orphaned = flag_purchases(views.select("session", "visitor", "ts", "item", "returning", "_row"), buys)
+    steps = steps.sort("session", "ts", "_row").drop("_row")
+    categories = pl.read_csv(d / "product-categories.csv", separator=";").select(item="itemId", category=pl.col("categoryId").cast(pl.Utf8))
+    log = Log()
+    log.note("| Stage | Before | After | Removed | Unit |\n|---|---|---|---|---|")
+    n_pairs = buys.unique().height
+    notes = [
+        f"\nPurchases: {n_pairs:,} bought (session, item) pairs; {orphaned:,} had no view of the item in the session and set no flag.",
+        "\nSessions are native. `returning` is known only for logged-in users; anonymous sessions are unknown. "
+        "Time = event date + timeframe, so order within a session is reliable but clock times are approximate.",
+    ]
+    finish("diginetica", steps, log, notes, categories)
+
+
+PREPROCESSORS = {"retailrocket": preprocess_retailrocket, "yoochoose": preprocess_yoochoose, "diginetica": preprocess_diginetica}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(PREPROCESSORS)

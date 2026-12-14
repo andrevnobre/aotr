@@ -136,9 +136,10 @@ def run_cases(
                 cats = _categories(preds, item_category)
                 tc = item_category.get(target)
                 row["cat_n_preds"] = min(len(cats), maxk)
-                row["cat_rank"] = _rank(cats, tc, maxk) if tc is not None else 0
+                # Targets without a category are left out of the category metrics.
+                row["cat_rank"] = _rank(cats, tc, maxk) if tc is not None else None
             rows.append(row)
-    return pl.DataFrame(rows)
+    return pl.DataFrame(rows, infer_schema_length=None)  # early rows may hold None (unknown visitor or category)
 
 
 def _metric_exprs(rank: str, n_preds: str) -> list[pl.Expr]:
@@ -352,7 +353,8 @@ class Report:
         if self.category:
             cc = [f"Hit@{k}" for k in KS] + [f"MRR@{MRR_K}", "coverage"]
             lines += [
-                "Categories ranked by the summed scores of the predicted items (study note 01, option 1).",
+                "Categories ranked by the summed scores of the predicted items (study note 01, option 1). "
+                f"Only cases whose target has a category: {self.category['cases']:,}.",
                 "",
                 "| Average | " + " | ".join(cc) + " |\n|---|" + "---|" * len(cc),
                 "| micro | " + " | ".join(f"{self.category[c]:.3f}" for c in cc) + " |",
@@ -390,7 +392,11 @@ def evaluate(
         calibration_note = "isotonic, cross-fitted over two halves of the valid sessions"
 
     def by(col: str, label: Callable[[object], str] = str) -> dict[str, dict[str, float]]:
-        return {label(v): metrics(cases.filter(pl.col(col) == v)) for v in sorted(cases[col].unique().to_list())}
+        out = {label(v): metrics(cases.filter(pl.col(col) == v)) for v in sorted(cases[col].drop_nulls().unique().to_list())}
+        unknown = cases.filter(pl.col(col).is_null())
+        if unknown.height:
+            out["unknown"] = metrics(unknown)
+        return out
 
     first = cases.with_columns(pos=pl.when(pl.col("position") == 1).then(pl.lit("1st prediction")).otherwise(pl.lit("2+")))
     breakdowns = {
@@ -398,7 +404,11 @@ def evaluate(
         "visitor": by("returning", lambda v: "returning" if v else "new"),
         "target outcome": {o: metrics(cases.filter(pl.col("outcome") == o)) for o in ["viewed only", "added to cart", "purchased"]},
     }
-    category = metrics(cases, "cat_rank", "cat_n_preds") if item_category is not None else None
+    category = (
+        metrics(cases.filter(pl.col("cat_rank").is_not_null()), "cat_rank", "cat_n_preds")
+        if item_category is not None
+        else None
+    )
     params = dict(model.params())
     if calibrate:
         params["calibration"] = calibration_note

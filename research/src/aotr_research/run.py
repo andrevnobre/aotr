@@ -17,6 +17,12 @@ overconfident settings: lowering the smoothing raises the hit rate at a
 fixed threshold only because the probabilities get inflated. The full report of
 the best combination is written to data/reports/<dataset>/.
 
+--sample N evaluates validation on N sessions drawn at random (fixed seed),
+for tuning on large datasets (YOOCHOOSE). Not allowed with --test.
+
+Item categories are loaded from data/processed/<dataset>/categories.parquet
+when present, for the category metrics.
+
 --calibrate maps scores to probabilities with isotonic regression,
 cross-fitted on validation sessions (study note 03, section 7). Needed for
 models whose scores are not probabilities (sknn).
@@ -25,6 +31,9 @@ models whose scores are not probabilities (sknn).
 import itertools
 import sys
 
+import polars as pl
+
+from aotr_research.datasets import DATA_DIR
 from aotr_research.evaluate import evaluate, train_and_test, write_report
 from aotr_research.models import MODELS
 
@@ -56,6 +65,11 @@ def main(argv: list[str]) -> None:
     grid = "--grid" in argv
     calibrate = "--calibrate" in argv
     test = "--test" in argv
+    sample = None
+    if "--sample" in argv:
+        i = argv.index("--sample")
+        sample = int(argv[i + 1])
+        del argv[i : i + 2]
     argv = [a for a in argv if a not in ("--grid", "--calibrate", "--test")]
     dataset, model_name, *rest = argv
     params = _parse(rest)
@@ -64,11 +78,21 @@ def main(argv: list[str]) -> None:
         sys.exit("several values given: add --grid")
     if test and (grid or len(combos) > 1):
         sys.exit("--test runs one setting, chosen on validation: no grid")
+    if test and sample:
+        sys.exit("--test evaluates the whole test split: no --sample")
     split = "test" if test else "valid"
-    data = train_and_test(dataset, split)
+    train, held_out = train_and_test(dataset, split)
+    if sample:
+        keep = held_out["session"].unique().sort().sample(sample, seed=0)
+        held_out = held_out.filter(pl.col("session").is_in(keep.implode()))
+    data = (train, held_out)
+    cat_file = DATA_DIR / "processed" / dataset / "categories.parquet"
+    item_category = dict(pl.read_parquet(cat_file).iter_rows()) if cat_file.exists() else None
     results = []
     for combo in combos:
-        report = evaluate(MODELS[model_name](**combo), dataset, split, data=data, calibrate=calibrate)
+        report = evaluate(
+            MODELS[model_name](**combo), dataset, split, item_category, data=data, calibrate=calibrate
+        )
         hit, mrr = gate_metric(report)
         print(
             f"{model_name} {combo}: hit rate @ t={PREFETCH_T} = {hit:.4f}, MRR@5 = {mrr:.4f}, "
