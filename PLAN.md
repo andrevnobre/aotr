@@ -36,7 +36,7 @@ aotr's opportunity is to **make personalized speculation safe and cheap**: a cos
 
 ### Evaluation design
 
-- **Temporal split:** train on the earlier days and test on the last N days. No random split, to avoid leakage.
+- **Temporal split:** by session start; the last 7 days are test and the 7 before them validation (for tuning). No random split, to avoid leakage.
 - **Granularity:** exact item, item category and event type, each evaluated separately.
 - **Metrics:** Hit@1/3/5 and MRR. **Waste ratio** is the share of speculative renders never used. **Coverage** is the share of steps where the model produces any prediction. Every metric is reported by position in the session (1st step vs later) and by returning vs new visitor.
 - **Time to next click:** the distribution of time between a page view and the next one, per step. It tells us whether a speculative render can finish before the click (see study note 04). The datasets have timestamps, so this costs little.
@@ -60,7 +60,7 @@ Values are derived from study notes 01 and 04 and frozen in a commit (#4) **befo
 ### Tasks
 
 - [x] P0-1: Python env (uv), dataset download scripts, data card per dataset
-- [ ] P0-2: Sessionization and preprocessing (RetailRocket first), train/test split
+- [x] P0-2: Sessionization and preprocessing (RetailRocket first), train/test split
 - [ ] P0-3: Evaluation harness (metrics, breakdowns, report output)
 - [ ] P0-4: Freeze decision-gate thresholds (commit before any model results)
 - [ ] P0-5: Baselines: popularity, Markov 1st/2nd order
