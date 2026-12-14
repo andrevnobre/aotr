@@ -9,6 +9,16 @@ Learn the navigation graph of a store (`P(next page | current page, session)`), 
 1. **Load ahead the pages a shopper is most likely to open next**: through the app's own prefetch in single-page apps, or the browser's Speculation Rules API in multi-page sites.
 2. **Speculatively render the personalized version of those pages**, triggered by the session, cached at the edge with a short TTL.
 
+## Why I'm building this
+
+When you click a product in an online store, the store starts working at that moment: it fetches the page, the data and the code to show it. On a phone connection that wait is often the slowest part of the visit. But most people spend a while on a page before clicking anything, sometimes close to a minute. That's time the browser could use to load the next page, if we knew which one it was going to be.
+
+There's decent evidence that this wait costs money. A Deloitte study commissioned by Google looked at 37 brands and found that shaving 0.1 s off mobile load times across the journey went with 8.4% more conversions on retail sites ([Milliseconds Make Millions](https://web.dev/case-studies/milliseconds-make-millions), 2020). That's a correlation, but A/B tests point the same way. Vodafone improved LCP by 31% and saw 8% more sales ([web.dev](https://web.dev/case-studies/vodafone)). Rakuten 24 reports a 33% higher conversion rate after working on Core Web Vitals ([web.dev](https://web.dev/case-studies/rakuten)). The closest to what aotr does is Ray-Ban: prerendering product pages with the Speculation Rules API cut LCP by about 43%, and conversion on those pages more than doubled ([web.dev](https://web.dev/case-studies/rayban-speculation-rules), 2025). These are vendor-published case studies, so take the exact numbers loosely. Still, the direction is consistent.
+
+Browsers already support this. The Speculation Rules API lets a page ask for likely next pages to be prefetched or prerendered, and single-page apps can do the same through their own data layer. The hard part is the guess. Most tools today load whatever is in the viewport, or whatever the mouse hovers over, or follow rules someone wrote by hand. None of them learn how people actually move through a specific store.
+
+I wanted to know whether learning that pays off. If navigation is predictable enough, a model can load the right page ahead without wasting much. If it isn't, a simple heuristic does just as well and the model is extra cost. So I'm trying to answer that with data instead of opinion. Before each test I write down what result would count as a pass, and I keep the results that didn't go my way. The first round already said no: across a whole catalogue, the public datasets weren't predictable enough. The question now is narrower. If the model only picks among the links that are actually on the page, does it beat the simple heuristic, and do pages show up sooner for real shoppers? That's being measured on a real store, against a control group.
+
 ## Status
 
 - **Phase 0 (stop).** On public e-commerce datasets, with the whole catalogue as candidates, next-page prediction was not good enough for speculation to pay off under the pre-registered gate. See [docs/phase0-report.md](docs/phase0-report.md).
