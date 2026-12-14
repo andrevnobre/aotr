@@ -118,3 +118,71 @@ def test_evaluate_report_breakdowns():
     md = report.markdown()
     assert "## By target outcome" in md and "Not available" in md
     assert not math.isnan(report.overall["waste@3"])
+
+
+class Probs:
+    """Fixed probabilities per current item."""
+
+    name = "probs"
+    scores_are_probabilities = True
+
+    def __init__(self, table):
+        self.table = table
+
+    def params(self):
+        return {}
+
+    def fit(self, train):
+        pass
+
+    def predict(self, history, n):
+        return self.table.get(history[-1], [])[:n]
+
+
+# From 1: 2 (0.6), 3 (0.3). From 2: 4 (0.2). From 5: nothing.
+PROBS = Probs({1: [(2, 0.6), (3, 0.3)], 2: [(4, 0.2)]})
+
+
+def test_thresholds_render_only_confident_candidates():
+    from aotr_research.evaluate import at_thresholds
+
+    # cases: [1]→2 (rank 1), [1,2]→3 (rank 0), [1]→3 (rank 2), [5]→1 (no preds)
+    test = steps({1: [1, 2, 3], 2: [1, 3], 3: [5, 1]})
+    cases = run_cases(PROBS, test, {1, 2, 3, 4, 5})
+    t = {r["threshold"]: r for r in at_thresholds(cases, (0.1, 0.25, 0.5, 0.9))}
+    # t=0.1: renders 2 + 1 + 2 + 0 = 5; hits: case 1 and case 3 → 2
+    assert t[0.1]["speculation rate"] == 0.75
+    assert t[0.1]["renders/case"] == pytest.approx(5 / 4)
+    assert t[0.1]["hit rate"] == 0.5
+    assert t[0.1]["precision"] == pytest.approx(2 / 5)
+    # t=0.25: renders 2 + 0 + 2 = 4, same hits
+    assert t[0.25]["speculation rate"] == 0.5
+    assert t[0.25]["precision"] == 0.5
+    # t=0.5: only item 2 from 1: renders 1 + 0 + 1 = 2, 1 hit
+    assert t[0.5]["hit rate"] == 0.25
+    assert t[0.5]["precision"] == 0.5
+    # t=0.9: nothing rendered
+    assert t[0.9]["speculation rate"] == 0.0
+    assert math.isnan(t[0.9]["precision"])
+
+
+def test_calibration_table_and_ece():
+    from aotr_research.evaluate import calibration
+
+    test = steps({1: [1, 2, 3], 2: [1, 3]})
+    cases = run_cases(PROBS, test, {1, 2, 3, 4})
+    rows, ece = calibration(cases, (0.0, 0.5, 1.0))
+    # candidates: 0.6 hit, 0.3 miss | 0.2 miss | 0.6 miss, 0.3 hit
+    low, high = rows
+    assert low["candidates"] == 3 and low["observed"] == pytest.approx(1 / 3)
+    assert low["predicted"] == pytest.approx(0.8 / 3)
+    assert high["candidates"] == 2 and high["observed"] == 0.5 and high["predicted"] == 0.6
+    assert ece == pytest.approx(3 / 5 * abs(0.8 / 3 - 1 / 3) + 2 / 5 * 0.1)
+
+
+def test_report_includes_thresholds_only_for_probabilistic_models():
+    test = steps({1: [1, 2, 3]})
+    md = evaluate(PROBS, "toy", "valid", data=(TRAIN, test)).markdown()
+    assert "**Steps 2+**" in md and "### Calibration" in md
+    md = evaluate(Fixed([2]), "toy", "valid", data=(TRAIN, test)).markdown()
+    assert "Skipped: this model's scores are not probabilities" in md
