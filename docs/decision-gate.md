@@ -78,3 +78,18 @@ Every Phase 0 model on every dataset is reported, with:
 - the share of targets unseen in training.
 
 A failed gate is a result, and it gets the same write-up as a pass (P0-8).
+
+---
+
+## Amendment 1 (2026-12-14): the category pivot needs a trivial baseline
+
+**What changed.** The pivot also requires beating the trivial predictor "the next product is in the **same category** as the current one":
+
+- category Hit@3 ≥ 0.60 (unchanged), **and**
+- category Hit@1 ≥ the same-category predictor's Hit@1 **+ 0.05**, on the same test cases (targets with a known category).
+
+**Why.** The original rule had no baseline for categories. On validation, the same-category predictor is right 88% of the time on Diginetica and 81% on YOOCHOOSE, about as often as our best models (Session-kNN on Diginetica: category Hit@1 0.844). A high category Hit@3 therefore mostly says "shoppers stay in the category they are in", and that category's data is already loaded. Prefetching it saves nothing. Under the original rule the pivot would pass without the models adding anything.
+
+**When and with what knowledge.** Decided after seeing **validation** results on Diginetica and YOOCHOOSE, and the RetailRocket test result (which has no category data), and before any Diginetica or YOOCHOOSE **test** run. Gate 0 has the same logic (beat a trivial baseline by a margin), so this applies an existing principle to a rule that missed it. The final report shows the pivot under both the original and the amended rule.
+
+**Consequence.** The pivot is judged on Diginetica and YOOCHOOSE. RetailRocket's item-properties file is no longer needed for the decision.

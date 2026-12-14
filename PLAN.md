@@ -54,7 +54,7 @@ Frozen in [docs/decision-gate.md](docs/decision-gate.md) before any model result
 - **Gate 1a, prefetch:** t = 0.10, hit rate ≥ 0.25 with ≤ 3 renders per step. Passing means go to Phase 1.
 - **Gate 1b, prerender:** t = 0.50, hit rate ≥ 0.10. Decides whether Phase 1 ships prerender.
 - **Gate 2, server render (provisional):** top-1, t = 0.65, hit rate ≥ 0.10.
-- **Pivot:** if 1a fails at item level, category Hit@3 ≥ 0.60 means category-level prefetch of data and fragments.
+- **Pivot:** if 1a fails at item level, category Hit@3 ≥ 0.60 **and** category Hit@1 ≥ the "same category as the current page" predictor + 0.05 (amendment 1) means category-level prefetch of data and fragments.
 
 RetailRocket and at least one of YOOCHOOSE or Diginetica must pass.
 
