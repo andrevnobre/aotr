@@ -39,3 +39,15 @@ Background in study note 08. After ranking, the actuator chooses paths. With pro
 - **Speculation Rules** (multi-page sites) when no handler is registered and the browser supports them: one `<script type="speculationrules">` with `eagerness: "immediate"`, rewritten on every page.
 
 It does nothing when the session is in the control group, the site's switch (`sites.enabled`) is off, the browser asks to save data (Save-Data or 2G), or nothing can load ahead. Every decision is logged as a `spec` event (`mode`, `paths`, `acted`, `reason`), acted on or not, so the groups can be compared.
+
+## Measuring the value (issue #15)
+
+Background in study note 09. `GET /report?site=KEY&days=28` (header `Authorization: Bearer REPORT_TOKEN`) returns, for the window:
+
+- **Sessions per group:** the control share against the configured holdout, and a sample-ratio-mismatch p-value. If it is below 0.01, don't read the rest.
+- **Time to content:** for route navigations, median and p75 of `ready` per group (pages that never settled are excluded). It also gives the **intent-to-treat** difference in medians (treatment − control, negative = faster) with a 95% **cluster bootstrap** interval (sessions resampled whole, 1,000 times, fixed seed).
+- **Per hit:** within treatment, navigations to a prefetched page vs the rest. It shows the mechanism and is not causal.
+- **Prediction:** the share of navigations whose target was the logged top-1 or in the top 3, counted in both groups.
+- **Speculation:** page views with a decision, how many were acted on, paths prefetched, hits, precision (hits per prefetched path), waste per page view acted on, and decisions by reason.
+
+It also returns the site settings, the latest model's stats and daily volume.

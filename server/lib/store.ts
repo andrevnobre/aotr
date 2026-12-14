@@ -84,3 +84,59 @@ export function clearModelCache(): void {
 export function effectivePolicy(s: SiteSettings, m: StoredModel | null): "markov2" | "first-visible" {
   return s.policy === "markov2" && m?.stats.calibrated ? "markov2" : "first-visible";
 }
+
+export interface TimeWindow {
+  from: Date;
+  to: Date;
+}
+
+/** Route navigations in the window, with what was predicted and speculated on the page they came from. */
+export async function loadNavigations(db: Db, site: string, w: TimeWindow) {
+  return db.query<{
+    sid: string;
+    grp: "treatment" | "control";
+    path: string;
+    ms: number | null;
+    capped: boolean | null;
+    specPaths: string[] | null;
+    acted: boolean | null;
+    predTop: string[] | null;
+  }>(
+    `select w.sid, w.grp, w.path, r.ms, r.capped, s.paths as "specPaths", s.acted, pr.top as "predTop"
+       from views w
+       join views p on p.pid = w.prev and p.site = w.site
+       left join readies r on r.pid = w.pid
+       left join specs s on s.pid = p.pid
+       left join preds pr on pr.pid = p.pid
+      where w.site = $1 and w.kind = 'route' and w.received >= $2 and w.received < $3`,
+    [site, w.from.toISOString(), w.to.toISOString()],
+  );
+}
+
+export async function loadSpecs(db: Db, site: string, w: TimeWindow) {
+  return db.query<{ grp: "treatment" | "control"; paths: string[]; acted: boolean; reason: string }>(
+    `select v.grp, s.paths, s.acted, s.reason
+       from specs s join views v on v.pid = s.pid
+      where s.site = $1 and s.received >= $2 and s.received < $3`,
+    [site, w.from.toISOString(), w.to.toISOString()],
+  );
+}
+
+export async function sessionCounts(db: Db, site: string, w: TimeWindow) {
+  const rows = await db.query<{ grp: string; n: string | number }>(
+    `select grp, count(distinct sid) as n from views where site = $1 and received >= $2 and received < $3 group by grp`,
+    [site, w.from.toISOString(), w.to.toISOString()],
+  );
+  const get = (g: string) => Number(rows.find((r) => r.grp === g)?.n ?? 0);
+  return { treatment: get("treatment"), control: get("control") };
+}
+
+/** Daily volume, for the dashboard. */
+export async function dailyVolume(db: Db, site: string, w: TimeWindow) {
+  const rows = await db.query<{ day: string; views: string | number; sessions: string | number }>(
+    `select to_char(date_trunc('day', received), 'YYYY-MM-DD') as day, count(*) as views, count(distinct sid) as sessions
+       from views where site = $1 and received >= $2 and received < $3 group by 1 order by 1`,
+    [site, w.from.toISOString(), w.to.toISOString()],
+  );
+  return rows.map((r) => ({ day: r.day, views: Number(r.views), sessions: Number(r.sessions) }));
+}
