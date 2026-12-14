@@ -28,6 +28,8 @@ Predictions are logged in both groups, so hit rates can be measured whether or n
 | `budget` | 2 | Most speculative requests per page view |
 | `threshold` | 0.1 | Minimum calibrated probability (model policy only) |
 | `beta1`, `beta2` | 10, 10 | Backoff strengths (the best on YOOCHOOSE in Phase 0) |
+| `skip` | `{}` | Path prefixes never speculated on (account, login, cart…); still recorded and predicted |
+| `holdout` | 0.1 | Expected control share, for the report's sample-ratio check. The split itself is drawn in the browser (the script's `holdout` option): keep them equal |
 
 Session-kNN stays in `research/` for the gate's offline evaluation. It needs the session's whole history and a neighbour index on every request, so it isn't served.
 
@@ -38,7 +40,7 @@ Background in study note 08. After ranking, the actuator chooses paths. With pro
 - **The app's handler** (single-page apps), `prefetch` option or `window.aotrPrefetch = (path) => …`. It should load the route's code (`import()` of the lazily loaded page) and its data (e.g. TanStack Query `prefetchQuery`). It must only issue reads.
 - **Speculation Rules** (multi-page sites) when no handler is registered and the browser supports them: one `<script type="speculationrules">` with `eagerness: "immediate"`, rewritten on every page.
 
-It does nothing when the session is in the control group, the site's switch (`sites.enabled`) is off, the browser asks to save data (Save-Data or 2G), or nothing can load ahead. Every decision is logged as a `spec` event (`mode`, `paths`, `acted`, `reason`), acted on or not, so the groups can be compared.
+Paths on the site's `skip` list are never chosen. It does nothing when the session is in the control group, the site's switch (`sites.enabled`) is off, the browser asks to save data (Save-Data or 2G), or nothing can load ahead. Every decision is logged as a `spec` event (`mode`, `paths`, `acted`, `reason`), acted on or not, so the groups can be compared.
 
 ## Measuring the value (issue #15)
 
