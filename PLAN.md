@@ -80,9 +80,12 @@ Rough scope, to be detailed after the Phase 0 gate:
 
 ---
 
+## Decisions
+
+- **License:** Apache-2.0. It is permissive, which helps adoption, and includes a patent grant.
+- **Workflow:** study notes first (local, in `notes/`, in Portuguese), then Claude implements, then André reviews small PRs.
+
 ## Open decisions
 
 - **Name:** `foresight` is a working name.
-- **License:** proposal is Apache-2.0 (permissive helps adoption and includes a patent grant). This is unlike commerce-db's AGPL.
-- **Workflow:** same as Junction/commerce-db (study notes in Notion first, Claude implements, André reviews small PRs)?
 - **Language split:** Python for Phase 0 research; TypeScript for the Phase 1+ SDK and adapters.
