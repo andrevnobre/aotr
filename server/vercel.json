@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "cd ../client && npm ci && npm run build && mkdir -p ../server/public && cp dist/aotr.js dist/aotr.js.map ../server/public/",
+  "buildCommand": "cd ../client && npm ci && npm run build && mkdir -p ../server/public && cp dist/aotr.js dist/aotr.js.map ../server/public/ && cp ../server/static/dashboard.html ../server/public/",
   "outputDirectory": "public",
   "rewrites": [
     {
@@ -18,6 +18,10 @@
     {
       "source": "/report",
       "destination": "/api/report"
+    },
+    {
+      "source": "/dashboard",
+      "destination": "/dashboard.html"
     }
   ],
   "headers": [
@@ -31,6 +35,19 @@
         {
           "key": "Access-Control-Allow-Origin",
           "value": "*"
+        }
+      ]
+    },
+    {
+      "source": "/dashboard.html",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
         }
       ]
     }

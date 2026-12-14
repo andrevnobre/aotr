@@ -51,3 +51,15 @@ Background in study note 09. `GET /report?site=KEY&days=28` (header `Authorizati
 - **Speculation:** page views with a decision, how many were acted on, paths prefetched, hits, precision (hits per prefetched path), waste per page view acted on, and decisions by reason.
 
 It also returns the site settings, the latest model's stats and daily volume.
+
+## Dashboard (issue #16)
+
+`/dashboard` is a static page in the same deployment. It asks for the site key and the report token, which stay in the browser's `localStorage`, and renders `/report` for 7, 28 or 90 days. It shows:
+
+- **Setup:** the switch, policy and holdout.
+- **Holdout result:** sessions, sample ratio, median and p75 time to content, the difference with its interval, and prefetched vs not.
+- **Predictions and speculation:** top-1/top-3, prefetched paths, precision, waste and reasons.
+- **Daily volume:** a chart plus a table.
+- **Model:** the latest build.
+
+It follows the system colour scheme. `?site=KEY` pre-fills the key.

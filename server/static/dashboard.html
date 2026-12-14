@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>aotr dashboard</title>
+<style>
+  :root {
+    --surface-0: #f6f6f4; --surface-1: #ffffff; --border: #e4e4e0;
+    --text-primary: #191919; --text-secondary: #666666; --grid: #ececea;
+    --series-1: #257de0; --good: #006c10; --critical: #c42e2f;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface-0: #111111; --surface-1: #191919; --border: #2c2c2c;
+      --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #262626;
+      --series-1: #338ced; --good: #0aac23; --critical: #eb6263;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--surface-0); color: var(--text-primary); }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); margin: 32px 0 12px; font-weight: 600; }
+  .sub { color: var(--text-secondary); margin: 0 0 20px; }
+  form { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; margin-bottom: 8px; }
+  label { display: grid; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+  input, select, button { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); }
+  button { cursor: pointer; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .tile .k { font-size: 12px; color: var(--text-secondary); }
+  .tile .v { font-size: 26px; font-weight: 650; margin: 2px 0; font-variant-numeric: tabular-nums; }
+  .tile .n { font-size: 12px; color: var(--text-secondary); }
+  .warn { color: var(--critical); font-weight: 600; }
+  .ok { color: var(--good); font-weight: 600; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  svg text { fill: var(--text-secondary); font-size: 11px; }
+  .bar { fill: var(--series-1); }
+  .bar.hover { opacity: .75; }
+  .tip { position: fixed; pointer-events: none; background: var(--text-primary); color: var(--surface-1); padding: 6px 8px; border-radius: 6px; font-size: 12px; display: none; white-space: nowrap; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  th { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
+  td.num, th.num { text-align: right; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--text-secondary); }
+  #msg { color: var(--text-secondary); }
+</style>
+</head>
+<body>
+<main>
+  <h1>aotr</h1>
+  <p class="sub">Predictive prefetch: what it predicts, what it loads, and whether pages appear sooner.</p>
+  <form id="f">
+    <label>Site key <input id="site" required size="22"></label>
+    <label>Report token <input id="token" type="password" required size="22"></label>
+    <label>Window
+      <select id="days"><option value="7">7 days</option><option value="28" selected>28 days</option><option value="90">90 days</option></select>
+    </label>
+    <button>Load</button>
+  </form>
+  <p id="msg"></p>
+  <div id="out" hidden>
+    <h2>Setup</h2>
+    <div class="grid" id="setup"></div>
+    <h2>Is it faster? (holdout)</h2>
+    <div class="grid" id="value"></div>
+    <h2>Predictions and speculation</h2>
+    <div class="grid" id="spec"></div>
+    <h2>Volume</h2>
+    <div class="card">
+      <svg id="chart" width="100%" height="200" role="img" aria-label="Page views per day"></svg>
+      <details><summary>Table</summary><table id="volume"></table></details>
+    </div>
+    <h2>Model</h2>
+    <div class="grid" id="model"></div>
+  </div>
+</main>
+<div class="tip" id="tip"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+$("site").value = params.get("site") || localStorage.getItem("aotr:dash:site") || "";
+$("token").value = localStorage.getItem("aotr:dash:token") || "";
+
+const fmtMs = (v) => (v == null ? "–" : `${Math.round(v)} ms`);
+const pct = (v) => (v == null ? "–" : `${(v * 100).toFixed(1)}%`);
+const num = (v) => (v == null ? "–" : Number(v).toLocaleString("en"));
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const tile = (k, v, n = "", cls = "") => `<div class="tile"><div class="k">${esc(k)}</div><div class="v ${cls}">${v}</div><div class="n">${n}</div></div>`;
+
+$("f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const site = $("site").value.trim(), token = $("token").value.trim(), days = $("days").value;
+  localStorage.setItem("aotr:dash:site", site);
+  localStorage.setItem("aotr:dash:token", token);
+  $("msg").textContent = "Loading…";
+  const r = await fetch(`/report?site=${encodeURIComponent(site)}&days=${days}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!r.ok) { $("msg").textContent = r.status === 401 ? "Wrong token." : r.status === 404 ? "Unknown site." : `Error ${r.status}.`; return; }
+  render(await r.json());
+  $("msg").textContent = `${days}-day window, up to ${new Date().toLocaleString()}.`;
+});
+
+function render(d) {
+  const { settings: s, report: r, model: m } = d;
+  $("out").hidden = false;
+  $("setup").innerHTML = [
+    tile("Speculation", s.enabled ? "On" : "Off", "remote switch (sites.enabled)", s.enabled ? "ok" : ""),
+    tile("Policy", esc(s.policy), s.policy === "markov2" ? `threshold ${s.threshold}, budget ${s.budget}` : `budget ${s.budget}`),
+    tile("Holdout", pct(s.holdout), "of sessions never speculate"),
+  ].join("");
+
+  const ss = r.sessions, srm = ss.srmP < 0.01;
+  const ci = r.ready.ci95 ? `95% interval ${Math.round(r.ready.ci95[0])} to ${Math.round(r.ready.ci95[1])} ms` : "not enough sessions for an interval";
+  const diff = r.ready.diffMedian;
+  $("value").innerHTML = [
+    tile("Sessions", `${num(ss.treatment)} / ${num(ss.control)}`, `treatment / control · control ${pct(ss.controlShare)} (expected ${pct(ss.expected)})`),
+    tile("Sample ratio", srm ? "Mismatch" : "OK", `p = ${ss.srmP.toFixed(3)}${srm ? " · don't trust the comparison" : ""}`, srm ? "warn" : "ok"),
+    tile("Median time to content", `${fmtMs(r.ready.treatment.median)} / ${fmtMs(r.ready.control.median)}`, `treatment / control · n ${num(r.ready.treatment.n)} / ${num(r.ready.control.n)}`),
+    tile("Difference (treatment − control)", diff == null ? "–" : `${diff > 0 ? "+" : ""}${Math.round(diff)} ms`, ci),
+    tile("p75 time to content", `${fmtMs(r.ready.treatment.p75)} / ${fmtMs(r.ready.control.p75)}`, "treatment / control"),
+    tile("Prefetched vs not (treatment)", `${fmtMs(r.perHit.hit.median)} / ${fmtMs(r.perHit.miss.median)}`, `median, n ${num(r.perHit.hit.n)} / ${num(r.perHit.miss.n)} · not causal`),
+  ].join("");
+
+  const sp = r.speculation;
+  const reasons = Object.entries(sp.reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(k)} ${num(v)}`).join(" · ") || "none yet";
+  $("spec").innerHTML = [
+    tile("Next page in top 1 / top 3", `${pct(r.prediction.top1)} / ${pct(r.prediction.top3)}`, `${num(r.prediction.navigations)} navigations with a logged prediction`),
+    tile("Prefetched paths", num(sp.prefetched), `on ${num(sp.acted)} of ${num(sp.pageViews)} page views`),
+    tile("Precision", pct(sp.precision), `${num(sp.hits)} prefetched pages were opened`),
+    tile("Waste", sp.wastePerView == null ? "–" : sp.wastePerView.toFixed(2), "unused prefetches per page view acted on"),
+    tile("Decisions", "", reasons),
+  ].join("");
+
+  const st = m?.stats;
+  $("model").innerHTML = st ? [
+    tile("Built", new Date(m.built).toLocaleDateString("en-CA"), `${new Date(m.built).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${num(st.views)} views · ${num(st.transitions)} transitions`),
+    tile("Calibration cases", num(st.cases), st.calibrated ? "calibrated" : "below 300: no-model policy", st.calibrated ? "ok" : ""),
+    tile("Hit@1 / Hit@3 (last 14 days)", `${pct(st.hit1)} / ${pct(st.hit3)}`, `off-list targets ${pct(st.offList)}`),
+    tile("ECE (in-sample)", st.calibrated ? st.ece.toFixed(3) : "–", "sanity check, not a test"),
+  ].join("") : tile("Model", "None yet", "the daily build hasn't run");
+
+  chart(d.volume);
+  $("volume").innerHTML = `<tr><th>Day</th><th class="num">Page views</th><th class="num">Sessions</th></tr>` +
+    d.volume.map((v) => `<tr><td>${v.day}</td><td class="num">${num(v.views)}</td><td class="num">${num(v.sessions)}</td></tr>`).join("");
+}
+
+function chart(rows) {
+  const svg = $("chart"), W = svg.clientWidth || 900, H = 200, L = 40, B = 22, T = 8;
+  if (!rows.length) { svg.innerHTML = `<text x="${L}" y="${H / 2}">No data in this window yet.</text>`; return; }
+  const max = Math.max(...rows.map((r) => r.views)), nice = Math.pow(10, Math.floor(Math.log10(max || 1)));
+  const top = Math.ceil((max || 1) / nice) * nice, step = (W - L) / rows.length, bw = Math.max(2, Math.min(28, step - 2));
+  const y = (v) => T + (H - T - B) * (1 - v / top);
+  let g = "";
+  for (const t of [0, top / 2, top]) g += `<line x1="${L}" x2="${W}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${num(t)}</text>`;
+  rows.forEach((r, i) => {
+    const x = L + i * step + (step - bw) / 2, h = Math.max(0, y(0) - y(r.views)), rad = Math.min(4, bw / 2, h);
+    // Rounded top, square base on the baseline.
+    g += `<path class="bar" data-i="${i}" d="M${x},${y(0)} V${y(r.views) + rad} Q${x},${y(r.views)} ${x + rad},${y(r.views)} H${x + bw - rad} Q${x + bw},${y(r.views)} ${x + bw},${y(r.views) + rad} V${y(0)} Z"/>`;
+    g += `<rect data-i="${i}" x="${L + i * step}" y="${T}" width="${step}" height="${H - T - B}" fill="transparent"/>`;
+  });
+  const every = Math.ceil(rows.length / 8);
+  rows.forEach((r, i) => { if (i % every === 0) g += `<text x="${L + i * step + step / 2}" y="${H - 6}" text-anchor="middle">${r.day.slice(5)}</text>`; });
+  svg.innerHTML = g;
+  const tip = $("tip");
+  svg.onmousemove = (e) => {
+    const i = e.target.dataset?.i;
+    svg.querySelectorAll(".bar").forEach((b) => b.classList.toggle("hover", b.dataset.i === i));
+    if (i == null) { tip.style.display = "none"; return; }
+    const r = rows[i];
+    tip.textContent = `${r.day}: ${num(r.views)} page views, ${num(r.sessions)} sessions`;
+    tip.style.display = "block";
+    tip.style.left = `${e.clientX + 12}px`;
+    tip.style.top = `${e.clientY - 28}px`;
+  };
+  svg.onmouseleave = () => { tip.style.display = "none"; svg.querySelectorAll(".bar").forEach((b) => b.classList.remove("hover")); };
+}
+if ($("site").value && $("token").value) $("f").requestSubmit();
+</script>
+</body>
+</html>
