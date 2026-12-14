@@ -65,7 +65,7 @@ RetailRocket and at least one of YOOCHOOSE or Diginetica must pass.
 - [x] P0-3: Evaluation harness (metrics, breakdowns, report output)
 - [x] P0-4: Freeze decision-gate thresholds (commit before any model results)
 - [x] P0-5: Baselines: popularity, Markov 1st/2nd order
-- [ ] P0-6: Session-kNN
+- [x] P0-6: Session-kNN
 - [ ] P0-7: Repeat on YOOCHOOSE and Diginetica
 - [ ] P0-9: Time-to-next-click distribution per dataset
 - [ ] P0-8: Write-up: results, caveats, go/pivot/stop decision

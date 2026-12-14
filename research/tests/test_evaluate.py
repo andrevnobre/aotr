@@ -186,3 +186,42 @@ def test_report_includes_thresholds_only_for_probabilistic_models():
     assert "**Steps 2+**" in md and "### Calibration" in md
     md = evaluate(Fixed([2]), "toy", "valid", data=(TRAIN, test)).markdown()
     assert "Skipped: this model's scores are not probabilities" in md
+
+
+def test_isotonic_matches_note_03_example():
+    from aotr_research.evaluate import Isotonic
+
+    f = Isotonic().fit([0.1, 0.2, 0.3, 0.4], [0, 1, 0, 1])
+    assert [f(x) for x in (0.1, 0.2, 0.3, 0.4)] == [0, 0.5, 0.5, 1]
+    assert f(0.05) == 0 and f(0.9) == 1  # clamped outside the range
+
+
+def test_isotonic_pools_equal_scores_and_violations():
+    from aotr_research.evaluate import Isotonic
+
+    f = Isotonic().fit([0.5, 0.5, 0.1, 0.1, 0.3], [1, 0, 1, 1, 0])
+    # sorted: 0.1→(1,1), 0.3→0, 0.5→(1,0) → means 1, 0, 0.5 → pool all: 3/5
+    assert f(0.1) == f(0.3) == f(0.5) == pytest.approx(0.6)
+
+
+def test_calibration_keeps_ranking_and_does_not_see_its_own_fold():
+    from aotr_research.evaluate import cross_fit
+
+    # session 0 (even): [1]→2 hit at top (score 0.9); session 1 (odd): [1]→3, top 2 misses
+    test = steps({0: [1, 2], 1: [1, 3]})
+    cases = run_cases(Fixed([2, 9]), test, {1, 2, 3})
+    out = cross_fit(cases)
+    assert out["rank"].to_list() == cases["rank"].to_list()
+    # each half is mapped with the other half's hit rate for the top score
+    assert out["scores"].to_list()[0][0] == 0.0  # calibrated on session 1, where score 1.0 missed
+    assert out["scores"].to_list()[1][0] == 1.0  # calibrated on session 0, where it hit
+
+
+def test_test_split_calibrates_on_a_train_only_copy():
+    test = steps({5: [1, 2]})
+    model = Fixed([2])
+    report = evaluate(model, "toy", "test", data=(TRAIN, test), calibrate=True, calibration_data=(TRAIN, steps({7: [1, 3]})))
+    # on held-out valid, score 1.0 never hit → calibrated probability 0, so nothing is rendered at t = 0.05
+    assert report.thresholds["All steps"][0]["speculation rate"] == 0.0
+    assert report.overall["Hit@1"] == 1.0  # ranking metrics unaffected
+    assert "train-only" in report.params["calibration"]

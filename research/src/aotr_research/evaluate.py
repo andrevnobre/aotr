@@ -29,10 +29,18 @@ calibration table: when the model says 0.3, is it right 30% of the time?
 Both only mean something when the scores are probabilities; a model says
 so with `scores_are_probabilities = True`.
 
+With `calibrate=True`, scores are first mapped to probabilities by
+isotonic regression on held-out predictions (study note 03, section 7):
+on the valid split, cross-fitted over two halves of the sessions; on the
+test split, fitted on a train-only copy of the model's predictions on
+valid. The map is non-decreasing, so rankings (Hit@k, MRR) don't change.
+
 The `test` split trains on train + valid (the final model); the `valid`
 split trains on train only, for tuning.
 """
 
+import copy
+from bisect import bisect_left
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -197,13 +205,7 @@ def calibration(cases: pl.DataFrame, bins: Sequence[float] = CALIBRATION_BINS) -
     """Reliability table over all top-5 candidates: mean predicted score vs
     observed hit frequency per score bin, plus the expected calibration
     error (ECE: bin gap weighted by the bin's share of candidates)."""
-    cand = (
-        cases.select("rank", "scores")
-        .with_columns(pos=pl.int_ranges(1, pl.col("scores").list.len() + 1))
-        .explode("scores", "pos")
-        .drop_nulls("scores")
-        .with_columns(hit=(pl.col("pos") == pl.col("rank")).cast(pl.Float64))
-    )
+    cand = _candidates(cases)
     rows, ece = [], 0.0
     total = cand.height
     for lo, hi in zip(bins, bins[1:]):
@@ -215,6 +217,63 @@ def calibration(cases: pl.DataFrame, bins: Sequence[float] = CALIBRATION_BINS) -
         rows.append({"bin": f"[{lo:g}, {hi:g}{']' if hi == bins[-1] else ')'}", "candidates": b.height, "predicted": pred, "observed": obs})
         ece += b.height / total * abs(pred - obs)
     return rows, (ece if total else float("nan"))
+
+
+def _candidates(cases: pl.DataFrame) -> pl.DataFrame:
+    """One row per top-5 candidate: its score and whether it was the target."""
+    return (
+        cases.select("rank", "scores")
+        .with_columns(pos=pl.int_ranges(1, pl.col("scores").list.len() + 1))
+        .explode("scores", "pos")
+        .drop_nulls("scores")
+        .with_columns(hit=(pl.col("pos") == pl.col("rank")).cast(pl.Float64))
+    )
+
+
+class Isotonic:
+    """Non-decreasing step function from score to probability, fitted by
+    pool adjacent violators (study note 03, section 7)."""
+
+    def fit(self, scores: Sequence[float], hits: Sequence[float]) -> "Isotonic":
+        # blocks of [sum of hits, count, highest score], merged while not increasing
+        blocks: list[list[float]] = []
+        for x, y in sorted(zip(scores, hits)):
+            if blocks and blocks[-1][2] == x:  # equal scores always share a block
+                blocks[-1][0] += y
+                blocks[-1][1] += 1
+            else:
+                blocks.append([y, 1, x])
+            while len(blocks) > 1 and blocks[-2][0] / blocks[-2][1] >= blocks[-1][0] / blocks[-1][1]:
+                y2, n2, x2 = blocks.pop()
+                blocks[-1][0] += y2
+                blocks[-1][1] += n2
+                blocks[-1][2] = x2
+        self.upper = [b[2] for b in blocks]
+        self.value = [b[0] / b[1] for b in blocks]
+        return self
+
+    def __call__(self, x: float) -> float:
+        return self.value[min(bisect_left(self.upper, x), len(self.value) - 1)]
+
+
+def fit_calibrator(cases: pl.DataFrame) -> Isotonic:
+    c = _candidates(cases)
+    return Isotonic().fit(c["scores"].to_list(), c["hit"].to_list())
+
+
+def apply_calibrator(cases: pl.DataFrame, f: Isotonic) -> pl.DataFrame:
+    return cases.with_columns(
+        scores=pl.Series([[f(x) for x in row] for row in cases["scores"].to_list()], dtype=pl.List(pl.Float64))
+    )
+
+
+def cross_fit(cases: pl.DataFrame) -> pl.DataFrame:
+    """Calibrate each half of the sessions with a map fitted on the other half."""
+    fold = (pl.col("session") % 2) == 0
+    a, b = cases.filter(fold), cases.filter(~fold)
+    return pl.concat([apply_calibrator(a, fit_calibrator(b)), apply_calibrator(b, fit_calibrator(a))]).sort(
+        "session", "position"
+    )
 
 
 def _fmt(x: float) -> str:
@@ -310,12 +369,25 @@ def evaluate(
     split: str = "valid",
     item_category: Mapping[int, object] | None = None,
     data: tuple[pl.DataFrame, pl.DataFrame] | None = None,
+    calibrate: bool = False,
+    calibration_data: tuple[pl.DataFrame, pl.DataFrame] | None = None,
 ) -> Report:
     """Fit the model and evaluate it. `data` overrides the (train, test)
-    frames loaded from disk, for tests."""
+    frames loaded from disk, and `calibration_data` the (train, valid)
+    frames used to calibrate for the test split; both for tests."""
     train, test = data if data is not None else train_and_test(dataset, split)
+    calibrator_model = copy.deepcopy(model) if calibrate and split == "test" else None
     model.fit(train)
     cases = run_cases(model, test, set(train["item"].unique().to_list()), item_category)
+    if calibrate and split == "test":
+        c_train, c_valid = calibration_data if calibration_data is not None else train_and_test(dataset, "valid")
+        calibrator_model.fit(c_train)
+        held_out = run_cases(calibrator_model, c_valid, set(c_train["item"].unique().to_list()))
+        cases = apply_calibrator(cases, fit_calibrator(held_out))
+        calibration_note = "isotonic, fitted on a train-only copy's predictions on valid"
+    elif calibrate:
+        cases = cross_fit(cases)
+        calibration_note = "isotonic, cross-fitted over two halves of the valid sessions"
 
     def by(col: str, label: Callable[[object], str] = str) -> dict[str, dict[str, float]]:
         return {label(v): metrics(cases.filter(pl.col(col) == v)) for v in sorted(cases[col].unique().to_list())}
@@ -327,10 +399,13 @@ def evaluate(
         "target outcome": {o: metrics(cases.filter(pl.col("outcome") == o)) for o in ["viewed only", "added to cart", "purchased"]},
     }
     category = metrics(cases, "cat_rank", "cat_n_preds") if item_category is not None else None
-    report = Report(dataset, split, model.name, model.params(), metrics(cases), breakdowns, category)
+    params = dict(model.params())
+    if calibrate:
+        params["calibration"] = calibration_note
+    report = Report(dataset, split, model.name, params, metrics(cases), breakdowns, category)
     if hasattr(model, "diagnostics"):
         report.diagnostics = model.diagnostics()
-    if getattr(model, "scores_are_probabilities", False):
+    if calibrate or getattr(model, "scores_are_probabilities", False):
         report.probabilistic = True
         report.thresholds = {
             "All steps": at_thresholds(cases),
@@ -343,6 +418,7 @@ def evaluate(
 def write_report(report: Report, out_dir: Path | None = None) -> Path:
     out_dir = out_dir or DATA_DIR / "reports" / report.dataset
     out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / f"{report.model}-{report.split}.md"
+    suffix = "-calibrated" if "calibration" in report.params else ""
+    path = out_dir / f"{report.model}-{report.split}{suffix}.md"
     path.write_text(report.markdown())
     return path

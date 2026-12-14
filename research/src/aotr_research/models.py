@@ -164,4 +164,85 @@ def _diagnostics(used: Counter[str], tables: dict[str, dict]) -> dict[str, objec
     return out
 
 
-MODELS = {"popularity": Popularity, "markov1": Markov1, "markov2": Markov2}
+class SessionKNN:
+    """V-SKNN (study note 03): score items by the similarity of the past
+    sessions that contain them.
+
+    - candidates: training sessions sharing an item with the history; only
+      the `m` most recent (by session end) are compared
+    - similarity: weighted overlap / sqrt(|history| * |neighbour|), where a
+      history item at position p of L weighs p / L (linear) or 1 (none)
+    - the `k` most similar neighbours vote; an item's score is the sum of
+      the similarities of the neighbours that contain it
+    - the current page is never predicted (it is already loaded)
+    - no neighbour → no prediction (coverage drops; no silent fallback)
+
+    Scores are similarity sums, not probabilities: evaluate with calibration.
+    """
+
+    name = "sknn"
+    scores_are_probabilities = False
+
+    def __init__(self, k: int = 100, m: int = 1000, weighting: str = "linear"):
+        self.k, self.m, self.weighting = int(k), int(m), weighting
+
+    def params(self) -> dict[str, object]:
+        return {"k": self.k, "m": self.m, "weighting": self.weighting}
+
+    def fit(self, train: pl.DataFrame) -> None:
+        self.pop = Popularity()
+        self.pop.fit(train)
+        sessions = train.group_by("session").agg(pl.col("item").unique(), end=pl.col("ts").max())
+        # Newest first, so "the m most recent" is a prefix.
+        sessions = sessions.sort(["end", "session"], descending=[True, True])
+        self.items: list[frozenset[int]] = []
+        self.index: dict[int, list[int]] = defaultdict(list)  # item → session positions, newest first
+        for pos, (_, items, _) in enumerate(sessions.iter_rows()):
+            self.items.append(frozenset(items))
+            for it in items:
+                self.index[it].append(pos)
+        self.no_neighbours = 0
+        self.calls = 0
+
+    def _weights(self, history: Sequence[int]) -> dict[int, float]:
+        n = len(history)
+        w: dict[int, float] = {}
+        for p, it in enumerate(history, start=1):
+            w[it] = max(w.get(it, 0.0), p / n if self.weighting == "linear" else 1.0)
+        return w
+
+    def predict(self, history: Sequence[int], n: int) -> list[tuple[int, float]]:
+        self.calls += 1
+        w = self._weights(history)
+        # The m most recent sessions sharing any item: merge the per-item lists
+        # (each newest first) and keep the m smallest positions.
+        cands: set[int] = set()
+        for it in w:
+            cands.update(self.index.get(it, ())[: self.m])
+        if not cands:
+            self.no_neighbours += 1
+            return []
+        recent = sorted(cands)[: self.m]
+        norm_h = len(w) ** 0.5
+        sims = []
+        for pos in recent:
+            items = self.items[pos]
+            overlap = sum(wt for it, wt in w.items() if it in items)
+            sims.append((overlap / (norm_h * len(items) ** 0.5), pos))
+        sims.sort(key=lambda t: (-t[0], t[1]))
+        scores: dict[int, float] = defaultdict(float)
+        for sim, pos in sims[: self.k]:
+            for it in self.items[pos]:
+                scores[it] += sim
+        scores.pop(history[-1], None)
+        ranked = sorted(scores.items(), key=lambda t: (-t[1], *self.pop.tiebreak(t[0])))
+        return ranked[:n]
+
+    def diagnostics(self) -> dict[str, object]:
+        return {
+            "training sessions indexed": f"{len(self.items):,}",
+            "predictions with no neighbour": f"{self.no_neighbours / self.calls:.1%}" if self.calls else "–",
+        }
+
+
+MODELS = {"popularity": Popularity, "markov1": Markov1, "markov2": Markov2, "sknn": SessionKNN}

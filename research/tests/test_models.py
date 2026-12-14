@@ -65,3 +65,43 @@ def test_ties_are_deterministic():
     m.fit(train([1, 8], [1, 7], [6, 8]))
     # from 1: 7 and 8 tie at 0.5; 8 is more popular overall
     assert [i for i, _ in m.predict([1], 2)] == [8, 7]
+
+
+def test_sknn_note_03_example():
+    from aotr_research.models import SessionKNN
+
+    # A=1 B=2 C=3 D=4 E=5 F=6 G=7 X=8 Y=9; sessions n1..n4 from note 03
+    m = SessionKNN(k=2, m=100, weighting="none")
+    m.fit(train([1, 3, 4], [2, 3, 5, 6], [1, 7], [8, 9]))
+    preds = dict(m.predict([1, 2, 3], 10))
+    # neighbours n1 (0.67) and n2 (0.58); history items 1, 2 are scored too, the current page 3 is not
+    assert 3 not in preds
+    assert preds[4] == pytest.approx(2 / 3)
+    assert preds[5] == preds[6] == pytest.approx(2 / (3 * 4) ** 0.5)
+    assert 7 not in preds  # n3 is not among the 2 nearest
+
+
+def test_sknn_linear_weights_favour_recent_pages():
+    from aotr_research.models import SessionKNN
+
+    m = SessionKNN(k=1, m=100, weighting="linear")
+    m.fit(train([1, 10], [3, 30]))
+    # history [1, 2, 3]: sharing the current page 3 beats sharing the first page 1
+    assert m.predict([1, 2, 3], 1)[0][0] == 30
+
+
+def test_sknn_sample_keeps_most_recent_sessions():
+    from aotr_research.models import SessionKNN
+
+    m = SessionKNN(k=10, m=1, weighting="none")
+    m.fit(train([1, 10], [1, 20, 21]))  # the second session ends later
+    assert [i for i, _ in m.predict([1], 5)] == [20, 21]
+
+
+def test_sknn_no_neighbour_means_no_prediction():
+    from aotr_research.models import SessionKNN
+
+    m = SessionKNN()
+    m.fit(train([1, 2]))
+    assert m.predict([99], 5) == []
+    assert m.diagnostics()["predictions with no neighbour"] == "100.0%"

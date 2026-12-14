@@ -3,6 +3,7 @@
 Usage:
     uv run python -m aotr_research.run retailrocket markov1 beta=5
     uv run python -m aotr_research.run retailrocket markov2 --grid beta1=1,2,5,10 beta2=1,2,5,10
+    uv run python -m aotr_research.run retailrocket sknn --calibrate --grid k=50,100 m=500,1000
 
 Runs on the validation split only. The test split is evaluated once, with
 the model chosen on validation (docs/decision-gate.md); that run is a
@@ -15,6 +16,10 @@ MRR@5. Without the calibration constraint the choice would reward
 overconfident settings: lowering the smoothing raises the hit rate at a
 fixed threshold only because the probabilities get inflated. The full report of
 the best combination is written to data/reports/<dataset>/.
+
+--calibrate maps scores to probabilities with isotonic regression,
+cross-fitted on validation sessions (study note 03, section 7). Needed for
+models whose scores are not probabilities (sknn).
 """
 
 import itertools
@@ -27,11 +32,18 @@ PREFETCH_T = 0.10
 MAX_ECE = 0.05
 
 
-def _parse(args: list[str]) -> dict[str, list[float]]:
+def _value(x: str) -> object:
+    try:
+        return float(x)
+    except ValueError:
+        return x
+
+
+def _parse(args: list[str]) -> dict[str, list[object]]:
     out = {}
     for a in args:
         k, v = a.split("=", 1)
-        out[k] = [float(x) for x in v.split(",")]
+        out[k] = [_value(x) for x in v.split(",")]
     return out
 
 
@@ -42,7 +54,8 @@ def gate_metric(report) -> tuple[float, float]:
 
 def main(argv: list[str]) -> None:
     grid = "--grid" in argv
-    argv = [a for a in argv if a != "--grid"]
+    calibrate = "--calibrate" in argv
+    argv = [a for a in argv if a not in ("--grid", "--calibrate")]
     dataset, model_name, *rest = argv
     params = _parse(rest)
     combos = [dict(zip(params, vals)) for vals in itertools.product(*params.values())] if params else [{}]
@@ -51,7 +64,7 @@ def main(argv: list[str]) -> None:
     data = train_and_test(dataset, "valid")
     results = []
     for combo in combos:
-        report = evaluate(MODELS[model_name](**combo), dataset, "valid", data=data)
+        report = evaluate(MODELS[model_name](**combo), dataset, "valid", data=data, calibrate=calibrate)
         hit, mrr = gate_metric(report)
         print(
             f"{model_name} {combo}: hit rate @ t={PREFETCH_T} = {hit:.4f}, MRR@5 = {mrr:.4f}, "
