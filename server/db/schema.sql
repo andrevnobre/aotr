@@ -59,3 +59,32 @@ create table if not exists clicks (
   primary key (pid, to_path, ts)
 );
 create index if not exists clicks_site_received on clicks (site, received);
+
+-- P1-3: prediction. Site settings, daily models, and what the browser predicted.
+alter table sites add column if not exists canon     jsonb   not null default '[]';
+alter table sites add column if not exists policy    text    not null default 'first-visible';
+alter table sites add column if not exists enabled   boolean not null default false;
+alter table sites add column if not exists budget    integer not null default 2;
+alter table sites add column if not exists threshold real    not null default 0.1;
+alter table sites add column if not exists beta1     real    not null default 10;
+alter table sites add column if not exists beta2     real    not null default 10;
+
+create table if not exists models (
+  id    bigserial primary key,
+  site  text not null references sites(key),
+  built timestamptz not null default now(),
+  body  jsonb not null,
+  stats jsonb not null
+);
+create index if not exists models_site_built on models (site, built desc);
+
+create table if not exists preds (
+  pid      text primary key,
+  site     text not null references sites(key),
+  policy   text not null,
+  top      text[] not null,
+  probs    real[] not null,
+  ts       timestamptz not null,
+  received timestamptz not null default now()
+);
+create index if not exists preds_site_received on preds (site, received);

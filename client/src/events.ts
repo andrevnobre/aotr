@@ -58,7 +58,19 @@ export interface ReadyEvent {
   capped: boolean;
 }
 
-export type CollectorEvent = ViewEvent | LinksEvent | ClickEvent | ReadyEvent;
+export interface PredEvent {
+  t: "pred";
+  pid: string;
+  ts: number;
+  /** Policy used: `markov2`, `first-visible`, or `fallback` (markov2 had nothing for this page). */
+  policy: string;
+  /** Top candidates (paths), best first, at most 5. */
+  top: string[];
+  /** Their calibrated probabilities; empty when the policy has none. */
+  probs: number[];
+}
+
+export type CollectorEvent = ViewEvent | LinksEvent | ClickEvent | ReadyEvent | PredEvent;
 
 export interface Batch {
   v: 1;

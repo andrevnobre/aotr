@@ -14,7 +14,8 @@ export type Event =
   | { t: "view"; pid: string; ts: number; path: string; prev: string | null; kind: "load" | "route" | "back" }
   | { t: "links"; pid: string; ts: number; links: string[]; visible: string[]; chrome: string[]; total: number }
   | { t: "ready"; pid: string; ts: number; ms: number; capped: boolean }
-  | { t: "click"; pid: string; ts: number; to: string; idx: number; chrome: boolean; visible: boolean; newTab: boolean };
+  | { t: "click"; pid: string; ts: number; to: string; idx: number; chrome: boolean; visible: boolean; newTab: boolean }
+  | { t: "pred"; pid: string; ts: number; policy: string; top: string[]; probs: number[] };
 
 export interface Batch {
   site: string;
@@ -57,6 +58,12 @@ function parseEvent(e: unknown): Event | null {
       if (!isPath(e.to) || !isInt(e.idx, -1, 1000)) return null;
       if (!isBool(e.chrome) || !isBool(e.visible) || !isBool(e.newTab)) return null;
       return { t: "click", pid, ts, to: e.to, idx: e.idx, chrome: e.chrome, visible: e.visible, newTab: e.newTab };
+    case "pred":
+      if (typeof e.policy !== "string" || !/^[a-z0-9-]{1,32}$/.test(e.policy) || !isPaths(e.top, 10)) return null;
+      if (!Array.isArray(e.probs) || e.probs.length > 10 || !e.probs.every((p) => typeof p === "number" && p >= 0 && p <= 1)) {
+        return null;
+      }
+      return { t: "pred", pid, ts, policy: e.policy, top: e.top, probs: e.probs };
     default:
       return null;
   }

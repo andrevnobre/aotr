@@ -34,8 +34,17 @@ describe("collector", () => {
     vi.useRealTimers();
   });
 
+  const noConfig = () => Promise.reject(new Error("offline"));
   const start = (extra = {}) =>
-    (c = createCollector({ site: "s1", endpoint: "https://ingest.test/collect", store, send: rec.send, random: () => 0.5, ...extra }));
+    (c = createCollector({
+      site: "s1",
+      endpoint: "https://ingest.test/collect",
+      store,
+      send: rec.send,
+      random: () => 0.5,
+      fetchJson: noConfig,
+      ...extra,
+    }));
 
   it("records the first view, then links and ready once the page settles", async () => {
     start();
@@ -126,6 +135,71 @@ describe("collector", () => {
   it("puts the session in the control group with probability = holdout", () => {
     start({ random: () => 0.01 });
     expect(c.group).toBe("control");
+  });
+
+  const config = (over = {}) => ({
+    v: 1, policy: "first-visible", enabled: false, budget: 2, threshold: 0.1, holdout: 0.1,
+    canon: [["^(/p/[^/]+)/.*$", "$1"]], calib: [], built: null, ...over,
+  });
+  const settle = async () => {
+    vi.advanceTimersByTime(1000);
+    await vi.waitFor(() => undefined);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  };
+
+  it("logs the no-model ranking once the page settles: visible first, then the rest, then header", async () => {
+    const seen: unknown[] = [];
+    start({ fetchJson: async () => config(), onPredict: (r: unknown, ctx: unknown) => seen.push([r, ctx]) });
+    await settle();
+    c.flush();
+    const pred = rec.events().find((e) => e.t === "pred");
+    expect(pred).toMatchObject({ policy: "first-visible", top: ["/p/a", "/p/b", "/"], probs: [] });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject([expect.any(Array), { group: "treatment", policy: "first-visible" }]);
+  });
+
+  it("uses the model when configured: restricted to the page, calibrated, and excluding seen pages", async () => {
+    const urls: string[] = [];
+    const fetchJson = async (url: string) => {
+      urls.push(url);
+      if (url.includes("/config")) return config({ policy: "markov2", calib: [[0, 0], [1, 0.5]] });
+      return { probs: [["/p/elsewhere", 0.5], ["/p/b", 0.3], ["/p/a", 0.1], ["/list", 0.1]] };
+    };
+    history.replaceState(null, "", "/list");
+    page(`<a href="/p/a/slug" id="a">a</a><div data-nav-target="/p/b/slug">b</div>`);
+    start({ fetchJson });
+    await settle();
+    c.flush();
+    const pred = rec.events().find((e) => e.t === "pred");
+    // /list is the current page (seen); /p/elsewhere is not on the page. 0.3/0.4 = 0.75 → calibrated 0.375.
+    expect(pred).toMatchObject({ policy: "markov2", top: ["/p/b/slug", "/p/a/slug"], probs: [0.375, 0.125] });
+    expect(urls).toContain("https://ingest.test/next?site=s1&cur=%2Flist");
+  });
+
+  it("falls back to the no-model ranking when the model has nothing for the page", async () => {
+    const fetchJson = async (url: string) => (url.includes("/config") ? config({ policy: "markov2" }) : { probs: [] });
+    start({ fetchJson });
+    await settle();
+    c.flush();
+    expect(rec.events().find((e) => e.t === "pred")).toMatchObject({ policy: "fallback", top: ["/p/a", "/p/b", "/"] });
+  });
+
+  it("sends the previous page's key to the model after a route change", async () => {
+    const urls: string[] = [];
+    const fetchJson = async (url: string) => {
+      urls.push(url);
+      return url.includes("/config") ? config({ policy: "markov2" }) : { probs: [["/p/c", 1]] };
+    };
+    start({ fetchJson });
+    await settle();
+    routerClick(document.getElementById("a")!);
+    history.pushState(null, "", "/p/a/some-slug");
+    page(`<a href="/p/c/x">c</a><a href="/list">back to list</a>`);
+    await settle();
+    c.flush();
+    expect(urls).toContain("https://ingest.test/next?site=s1&cur=%2Fp%2Fa&prev=%2Flist");
+    const preds = rec.events().filter((e) => e.t === "pred");
+    expect(preds[1]).toMatchObject({ top: ["/p/c/x"] }); // /list was seen: not a candidate
   });
 
   it("restores the History API on stop", () => {

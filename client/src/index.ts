@@ -1,4 +1,6 @@
-export { createCollector, type Collector, type CollectorOptions } from "./collector";
+export { createCollector, type Collector, type CollectorOptions, type PredictContext } from "./collector";
+export { firstVisible, markov, type Candidate, type SiteConfig, type Policy } from "./predict";
+export { pageKey, compileRules, type CanonRule } from "./keys";
 export type * from "./events";
 export { toPath, snapshot } from "./links";
 export { SESSION_IDLE_MS } from "./session";

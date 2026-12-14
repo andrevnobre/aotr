@@ -63,8 +63,17 @@ c as (
     (x->>'newTab')::boolean, to_timestamp((x->>'ts')::float8 / 1000)
   from e where x->>'t' = 'click'
   on conflict do nothing returning 1
+),
+p as (
+  insert into preds (pid, site, policy, top, probs, ts)
+  select x->>'pid', $1, x->>'policy',
+    array(select jsonb_array_elements_text(x->'top')),
+    array(select (jsonb_array_elements_text(x->'probs'))::real),
+    to_timestamp((x->>'ts')::float8 / 1000)
+  from e where x->>'t' = 'pred'
+  on conflict do nothing returning 1
 )
-select (select count(*) from v) + (select count(*) from l) + (select count(*) from r) + (select count(*) from c) as inserted`;
+select (select count(*) from v) + (select count(*) from l) + (select count(*) from r) + (select count(*) from c) + (select count(*) from p) as inserted`;
 
 export async function ingest(db: Db, body: string, origin: string | undefined): Promise<IngestResult> {
   const parsed = parseBatch(body);

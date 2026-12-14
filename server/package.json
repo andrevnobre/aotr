@@ -8,7 +8,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "db:migrate": "node --experimental-strip-types scripts/migrate.ts",
-    "site:add": "node --experimental-strip-types scripts/add-site.ts"
+    "site:add": "node --experimental-strip-types scripts/add-site.ts",
+    "train": "node --experimental-strip-types scripts/train.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2"

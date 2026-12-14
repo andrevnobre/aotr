@@ -1,0 +1,32 @@
+# Prediction
+
+Issue #13. Background in study note 07.
+
+## Flow
+
+1. **Daily build** (`/api/cron/train`, 05:00 UTC; or `npm run train` in `server/`). For each active site it reads 180 days of views and keys every path with the site's rules (`sites.canon`). It takes real edges (`view.prev → view`, back/forward excluded, self-transitions excluded) and counts Markov2/Markov1/popularity. It then calibrates and stores one row in `models` (the last 7 are kept).
+2. **Calibration** uses a time split. A model trained on data from before the last 14 days scores each new-page navigation of those 14 days that left from a page with a link snapshot, restricted to that page's candidates and renormalized. Isotonic regression is fitted on the top-5 scores against hits. Below 300 such cases the model ships uncalibrated.
+3. **`GET /config?site=`** returns the effective policy, the remote switch (`enabled`), budget, threshold, holdout, key rules and calibration. It is cached for 60 s. The policy is `markov2` only when the site asks for it **and** the latest model is calibrated; otherwise it is `first-visible`.
+4. **`GET /next?site=&cur=&prev=`** returns backoff probabilities of the next page key after (prev, cur), unrestricted and uncalibrated, at most 200 keys. The URL is the same for every shopper on that page, so the CDN caches it for an hour.
+5. **In the browser**, once a page settles, the collector ranks the page's candidates (content and header/footer links, keyed, without pages already seen in the session). It logs the top 5 as a `pred` event and passes the full ranking to `onPredict` (the actuator, issue #14).
+
+| Policy | Ranking | Probabilities |
+|---|---|---|
+| `first-visible` | Visible content links in page order, then other content links, then header/footer | None |
+| `markov2` | `/next` restricted to candidates, renormalized, calibrated | Calibrated |
+| `fallback` (logged) | `markov2` had no mass on any candidate, so `first-visible` is used | None |
+
+Predictions are logged in both groups, so hit rates can be measured whether or not speculation is on.
+
+## Site settings (`sites` table)
+
+| Column | Default | |
+|---|---|---|
+| `canon` | `[]` | Key rules, `[pattern, replacement]` JavaScript regular expressions, first match wins |
+| `policy` | `first-visible` | `markov2` to use the model once it is calibrated |
+| `enabled` | `false` | Speculation on/off, read by the actuator |
+| `budget` | 2 | Most speculative requests per page view |
+| `threshold` | 0.1 | Minimum calibrated probability (model policy only) |
+| `beta1`, `beta2` | 10, 10 | Backoff strengths (the best on YOOCHOOSE in Phase 0) |
+
+Session-kNN stays in `research/` for the gate's offline evaluation. It needs the session's whole history and a neighbour index on every request, so it isn't served.

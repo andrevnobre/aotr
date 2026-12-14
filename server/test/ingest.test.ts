@@ -73,6 +73,19 @@ describe("ingest", () => {
     expect(ts.getTime()).toBe(T);
   });
 
+  it("stores predictions, with or without probabilities", async () => {
+    const pred = { t: "pred", pid: "pv-1", ts: T, policy: "markov2", top: ["/p/b", "/p/a"], probs: [0.4, 0.1] };
+    const pred2 = { t: "pred", pid: "pv-2", ts: T, policy: "first-visible", top: ["/p/a"], probs: [] };
+    expect(await ingest(db, batch([pred, pred2, { ...pred, pid: "pv-3", probs: [2] }]), ORIGIN)).toMatchObject({
+      inserted: 2,
+      dropped: 1,
+    });
+    const rows = await db.query<{ policy: string; top: string[]; probs: number[] }>("select policy, top, probs from preds order by pid");
+    expect(rows[0]).toMatchObject({ policy: "markov2", top: ["/p/b", "/p/a"] });
+    expect(rows[0].probs[0]).toBeCloseTo(0.4, 5);
+    expect(rows[1]).toMatchObject({ policy: "first-visible", probs: [] });
+  });
+
   it("ignores a batch delivered twice", async () => {
     await ingest(db, batch([view, links, ready, click]), ORIGIN);
     const again = await ingest(db, batch([view, links, ready, click]), ORIGIN);
@@ -100,7 +113,7 @@ describe("retention", () => {
     clearSiteCache();
     await ingest(db, batch([view, view2, ready]), ORIGIN);
     await db.query("update views set received = now() - interval '200 days' where pid = 'pv-1'");
-    expect(await purgeOld(db, 180)).toEqual({ views: 1, links: 0, readies: 0, clicks: 0 });
+    expect(await purgeOld(db, 180)).toEqual({ views: 1, links: 0, readies: 0, clicks: 0, preds: 0 });
     expect(await db.query("select pid from views")).toEqual([{ pid: "pv-2" }]);
     await expect(purgeOld(db, 7)).rejects.toThrow();
   });

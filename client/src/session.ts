@@ -4,6 +4,8 @@ import type { Group } from "./events";
 export const SESSION_IDLE_MS = 30 * 60 * 1000;
 
 const KEY = "aotr:session";
+const MAX_PAGES = 200;
+const MAX_RECENT = 20;
 
 export interface Session {
   sid: string;
@@ -12,6 +14,10 @@ export interface Session {
   seen: number;
   /** Last page view in this session, so a full page load can link back. */
   lastPid: string | null;
+  /** Paths viewed in this session (capped): never candidates for prediction. */
+  pages: string[];
+  /** Recent page views [pid, path], to find the path of `prev`. */
+  recent: Array<[string, string]>;
 }
 
 export interface KeyValueStore {
@@ -43,10 +49,28 @@ function read(store: KeyValueStore): Session | null {
   try {
     const raw = store.getItem(KEY);
     if (!raw) return null;
-    const s = JSON.parse(raw) as Session;
-    return typeof s.sid === "string" && (s.grp === "treatment" || s.grp === "control") ? s : null;
+    const s = JSON.parse(raw) as Partial<Session>;
+    if (typeof s.sid !== "string" || (s.grp !== "treatment" && s.grp !== "control") || typeof s.seen !== "number") {
+      return null;
+    }
+    return {
+      sid: s.sid,
+      grp: s.grp,
+      seen: s.seen,
+      lastPid: typeof s.lastPid === "string" ? s.lastPid : null,
+      pages: Array.isArray(s.pages) ? s.pages : [],
+      recent: Array.isArray(s.recent) ? s.recent : [],
+    };
   } catch {
     return null;
+  }
+}
+
+function write(store: KeyValueStore, s: Session) {
+  try {
+    store.setItem(KEY, JSON.stringify(s));
+  } catch {
+    // storage full or blocked: the session still works for this page
   }
 }
 
@@ -64,23 +88,35 @@ export function touchSession(
   const s: Session =
     old && now - old.seen < SESSION_IDLE_MS
       ? { ...old, seen: now }
-      : { sid: randomId(), grp: random() < holdout ? "control" : "treatment", seen: now, lastPid: null };
-  try {
-    store.setItem(KEY, JSON.stringify(s));
-  } catch {
-    // storage full or blocked: the session still works for this page
-  }
+      : {
+          sid: randomId(),
+          grp: random() < holdout ? "control" : "treatment",
+          seen: now,
+          lastPid: null,
+          pages: [],
+          recent: [],
+        };
+  write(store, s);
   return s;
 }
 
-export function rememberPid(store: KeyValueStore, pid: string): void {
-  const s = read(store);
-  if (!s) return;
-  try {
-    store.setItem(KEY, JSON.stringify({ ...s, lastPid: pid }));
-  } catch {
-    // ignore
-  }
+/** Records a page view in the session and returns the updated session. */
+export function rememberView(store: KeyValueStore, session: Session, pid: string, path: string): Session {
+  const fresh = read(store) ?? session;
+  const s: Session = {
+    ...fresh,
+    lastPid: pid,
+    pages: fresh.pages.includes(path) ? fresh.pages : [...fresh.pages, path].slice(-MAX_PAGES),
+    recent: [...fresh.recent, [pid, path] as [string, string]].slice(-MAX_RECENT),
+  };
+  write(store, s);
+  return s;
+}
+
+export function pathOf(session: Session, pid: string | null): string | null {
+  if (!pid) return null;
+  for (const [p, path] of session.recent) if (p === pid) return path;
+  return null;
 }
 
 const HANDOFF_KEY = "aotr:handoff";

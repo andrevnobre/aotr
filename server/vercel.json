@@ -2,15 +2,43 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "cd ../client && npm ci && npm run build && mkdir -p ../server/public && cp dist/aotr.js dist/aotr.js.map ../server/public/",
   "outputDirectory": "public",
-  "rewrites": [{ "source": "/collect", "destination": "/api/collect" }],
+  "rewrites": [
+    {
+      "source": "/collect",
+      "destination": "/api/collect"
+    },
+    {
+      "source": "/next",
+      "destination": "/api/next"
+    },
+    {
+      "source": "/config",
+      "destination": "/api/config"
+    }
+  ],
   "headers": [
     {
       "source": "/aotr.js",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=300, stale-while-revalidate=86400" },
-        { "key": "Access-Control-Allow-Origin", "value": "*" }
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=300, stale-while-revalidate=86400"
+        },
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
       ]
     }
   ],
-  "crons": [{ "path": "/api/cron/retention", "schedule": "30 4 * * *" }]
+  "crons": [
+    {
+      "path": "/api/cron/retention",
+      "schedule": "30 4 * * *"
+    },
+    {
+      "path": "/api/cron/train",
+      "schedule": "0 5 * * *"
+    }
+  ]
 }

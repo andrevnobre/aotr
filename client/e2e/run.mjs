@@ -14,6 +14,15 @@ const server = createServer((req, res) => {
     return;
   }
   if (req.url === "/aotr.js") return res.end(js);
+  if (req.url.startsWith("/config")) {
+    res.setHeader("content-type", "application/json");
+    return res.end(JSON.stringify({ v: 1, policy: "markov2", enabled: false, budget: 2, threshold: 0.1, holdout: 0.1, canon: [], calib: [], built: null }));
+  }
+  if (req.url.startsWith("/next")) {
+    res.setHeader("content-type", "application/json");
+    const cur = new URL(req.url, "http://x").searchParams.get("cur");
+    return res.end(JSON.stringify({ probs: cur === "/list" ? [["/p/b", 0.6], ["/p/a", 0.2]] : [] }));
+  }
   res.setHeader("content-type", "text/html");
   res.end(html);
 }).listen(0);
