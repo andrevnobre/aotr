@@ -16,8 +16,11 @@ variable POSTHOG_PERSONAL_API_KEY, or in research/.env as
 POSTHOG_PERSONAL_API_KEY=phx_... (.env files are git-ignored).
 
 Page types come from data/posthog/page_types.json, a list of
-[regex, type] pairs matched against the path in order; the first match
-wins and unmatched paths are "other". Paths of type "exclude" (admin,
+[regex, type] or [regex, type, "match"] entries matched against the path in
+order; the first match wins and unmatched paths are "other". A page's
+identity (the "item" models predict) is its path, or with "match" only
+the matched part, which drops trailing slugs (/product/12/blue-mug →
+/product/12). Paths of type "exclude" (admin,
 internal tools) are dropped. The file lives under data/ because routes are
 site-specific.
 """
@@ -98,16 +101,59 @@ def fetch(host: str, project: str, key: str, start: datetime, end: datetime) -> 
     return rows
 
 
-def classify(paths: pl.Series, rules: list[tuple[str, str]]) -> pl.Series:
-    compiled = [(re.compile(p), t) for p, t in rules]
+def _match(path: str | None, compiled: list) -> tuple[str, str]:
+    for rx, t, use_match in compiled:
+        m = rx.search(path) if path is not None else None
+        if m:
+            return t, (m.group(0) if use_match else path)
+    return "other", path or ""
 
-    def one(path: str | None) -> str:
-        for rx, t in compiled:
-            if path is not None and rx.search(path):
-                return t
-        return "other"
 
-    return paths.map_elements(one, return_dtype=pl.Utf8)
+def _compile(rules: list) -> list:
+    return [(re.compile(r[0]), r[1], len(r) > 2 and r[2] == "match") for r in rules]
+
+
+def classify(paths: pl.Series, rules: list) -> pl.Series:
+    compiled = _compile(rules)
+    return paths.map_elements(lambda p: _match(p, compiled)[0], return_dtype=pl.Utf8)
+
+
+def page_ids(paths: pl.Series, rules: list) -> pl.Series:
+    compiled = _compile(rules)
+    return paths.map_elements(lambda p: _match(p, compiled)[1], return_dtype=pl.Utf8)
+
+
+def prepare(test_days: int = 42, products_only: bool = False) -> str:
+    """Turn the export into steps for the harness, like the Phase 0 datasets:
+    consecutive repeats removed, sessions with 1 page or > 100 dropped,
+    split by session start (the last `test_days` = test, the rest = train).
+    Writes data/processed/posthog[-products]/{train,test}.parquet."""
+    from aotr_research.preprocess import MAX_SESSION_STEPS, drop_consecutive_duplicates, number_steps, session_length_filter
+
+    rules = json.loads((OUT / "page_types.json").read_text())
+    df = pl.read_parquet(OUT / "pageviews.parquet")
+    if products_only:
+        df = df.filter(pl.col("page_type") == "product")
+    df = df.with_columns(page=page_ids(df["path"], rules))
+    steps = df.sort("session", "ts", maintain_order=True).select(
+        "session",
+        visitor=pl.col("session"),
+        ts=pl.col("ts"),
+        item=pl.col("page"),
+        added_to_cart=pl.lit(False),
+        purchased=pl.lit(False),
+        returning=pl.lit(None, dtype=pl.Boolean),
+    )
+    steps = number_steps(session_length_filter(drop_consecutive_duplicates(steps), 2, MAX_SESSION_STEPS))
+    start = pl.col("ts").min().over("session")
+    cut = steps["ts"].max() - timedelta(days=test_days)
+    name = "posthog-products" if products_only else "posthog"
+    out = DATA_DIR / "processed" / name
+    out.mkdir(parents=True, exist_ok=True)
+    for split, part in [("train", steps.filter(start < cut)), ("test", steps.filter(start >= cut))]:
+        part.write_parquet(out / f"{split}.parquet")
+        print(f"{name} {split}: {part['session'].n_unique():,} sessions, {part.height - part['session'].n_unique():,} cases, {part['item'].n_unique():,} pages")
+    return name
 
 
 def summarize(df: pl.DataFrame, days: int) -> str:
@@ -170,7 +216,7 @@ def main() -> None:
     rules_file = OUT / "page_types.json"
     if not rules_file.exists():
         sys.exit(f"missing {rules_file}: a JSON list of [regex, page_type] pairs")
-    rules = [tuple(r) for r in json.loads(rules_file.read_text())]
+    rules = json.loads(rules_file.read_text())
 
     end = datetime.now(UTC).replace(minute=0, second=0, microsecond=0, tzinfo=None)
     start = end - timedelta(days=args.days)

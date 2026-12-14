@@ -270,7 +270,9 @@ def apply_calibrator(cases: pl.DataFrame, f: Isotonic) -> pl.DataFrame:
 
 def cross_fit(cases: pl.DataFrame) -> pl.DataFrame:
     """Calibrate each half of the sessions with a map fitted on the other half."""
-    fold = (pl.col("session") % 2) == 0
+    # Numeric ids split by parity (as in Phase 0); text ids (e.g. UUIDs) by a fixed hash.
+    key = pl.col("session") if cases["session"].dtype.is_numeric() else pl.col("session").hash(seed=0)
+    fold = (key % 2) == 0
     a, b = cases.filter(fold), cases.filter(~fold)
     return pl.concat([apply_calibrator(a, fit_calibrator(b)), apply_calibrator(b, fit_calibrator(a))]).sort(
         "session", "position"
