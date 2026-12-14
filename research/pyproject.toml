@@ -1,0 +1,18 @@
+[project]
+name = "aotr-research"
+version = "0.1.0"
+description = "aotr Phase 0 research: datasets, evaluation harness, baselines"
+authors = [
+    { name = "André Nobre", email = "andre@andrenobre.pt" }
+]
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "kaggle>=2.2.5",
+    "polars>=2.2.0",
+    "six>=1.17.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.15,<0.14.0"]
+build-backend = "uv_build"
