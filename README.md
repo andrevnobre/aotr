@@ -1,8 +1,8 @@
-# aheadly
+# aotr
 
-**Ahead-of-time rendering for e-commerce.**
+**aotr** (ahead-of-time rendering) for e-commerce.
 
-Server-side rendering renders when the request arrives (just-in-time). Static generation renders everything at build time. aheadly renders *before the click*: only the pages this shopper is likely to open next.
+Server-side rendering renders when the request arrives (just-in-time). Static generation renders everything at build time. aotr renders *before the click*: only the pages this shopper is likely to open next.
 
 Learn the navigation graph of a store (`P(next page | current page, session)`), then use it to:
 
