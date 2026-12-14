@@ -27,6 +27,12 @@ I wanted to know whether learning that pays off. If navigation is predictable en
 
 See [PLAN.md](PLAN.md).
 
+## Where this could go (untested)
+
+- **Warm the edge, not just the browser.** The same predictions could decide which pages to render and cache at the edge before anyone asks. Cheaper and faster only above a certain hit rate, since every unused render is cost.
+- **Personalized pages.** The biggest win would be pages that can't be cached because they're per customer (B2B prices, delivery estimates). Also the hardest: per-session renders, privacy at the edge, invalidation. That's Phase 2, and it waits on the real-store result.
+- **Traffic peaks.** Predicting what will be hot in the next hour is easier than predicting one shopper's next click. Pre-rendering and warming those pages before a Black Friday peak looks like a better bet than speculating harder during it, when the origin can least afford a wrong guess.
+
 ## Repository
 
 | Folder | What |
