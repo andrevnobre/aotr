@@ -159,6 +159,11 @@ describe("collector", () => {
     expect(c.group).toBe("control");
   });
 
+  it("keeps the default holdout when the option is passed as undefined (script tag without data-holdout)", () => {
+    start({ random: () => 0.01, holdout: undefined });
+    expect(c.group).toBe("control");
+  });
+
   const config = (over = {}) => ({
     v: 1, policy: "first-visible", enabled: false, budget: 2, threshold: 0.1, holdout: 0.1,
     canon: [["^(/p/[^/]+)/.*$", "$1"]], calib: [], built: null, ...over,

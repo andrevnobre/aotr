@@ -89,7 +89,8 @@ export function createCollector(options: CollectorOptions): Collector {
     flushMs: 5000,
     predict: true,
     speculate: true,
-    ...options,
+    // An option passed as undefined (e.g. a missing data- attribute) keeps its default.
+    ...(Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)) as CollectorOptions),
   };
   const base = opts.endpoint.replace(/\/collect\/?$/, "");
   const configUrl = opts.configUrl ?? `${base}/config`;
