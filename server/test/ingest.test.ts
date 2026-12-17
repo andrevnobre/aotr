@@ -73,6 +73,15 @@ describe("ingest", () => {
     expect(ts.getTime()).toBe(T);
   });
 
+  it("stores the script build with each view, null when the script does not send it", async () => {
+    await ingest(db, batch([view], { sv: "202612171030" }), ORIGIN);
+    await ingest(db, batch([view2]), ORIGIN);
+    expect(await db.query("select pid, sv from views order by ts")).toEqual([
+      { pid: "pv-1", sv: "202612171030" },
+      { pid: "pv-2", sv: null },
+    ]);
+  });
+
   it("stores predictions, with or without probabilities", async () => {
     const pred = { t: "pred", pid: "pv-1", ts: T, policy: "markov2", top: ["/p/b", "/p/a"], probs: [0.4, 0.1] };
     const pred2 = { t: "pred", pid: "pv-2", ts: T, policy: "first-visible", top: ["/p/a"], probs: [] };

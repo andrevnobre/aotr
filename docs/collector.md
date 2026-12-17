@@ -49,8 +49,10 @@ A random session id in `localStorage`, rotated after 30 minutes without activity
 `POST {endpoint}`, body as `text/plain` (no CORS preflight) containing JSON:
 
 ```json
-{ "v": 1, "site": "SITE_KEY", "sid": "…", "grp": "treatment", "sent": 1765737600000, "events": [ … ] }
+{ "v": 1, "site": "SITE_KEY", "sid": "…", "grp": "treatment", "sv": "202612171036", "sent": 1765737600000, "events": [ … ] }
 ```
+
+`sv` is the script build (UTC time of the build, set by `build.mjs`), stored with each view. It tells data from an old cached script apart from the current one; scripts built before 2026-12-17 don't send it (`null`).
 
 Every event has `t` (type), `pid` (page-view id) and `ts` (epoch ms).
 

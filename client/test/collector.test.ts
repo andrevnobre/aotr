@@ -54,7 +54,7 @@ describe("collector", () => {
     expect(view).toMatchObject({ t: "view", path: "/list", prev: null, kind: "load" });
     expect(links).toMatchObject({ t: "links", pid: view.pid, links: ["/p/a", "/p/b"], visible: ["/p/a"], chrome: ["/"] });
     expect(ready).toMatchObject({ t: "ready", pid: view.pid, capped: false });
-    expect(rec.batches[0]).toMatchObject({ v: 1, site: "s1", grp: "treatment", sid: c.sessionId });
+    expect(rec.batches[0]).toMatchObject({ v: 1, site: "s1", grp: "treatment", sv: "dev", sid: c.sessionId });
   });
 
   it("links a route change to the click that caused it and times it from the click", async () => {

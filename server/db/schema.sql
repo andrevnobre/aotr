@@ -104,3 +104,6 @@ create index if not exists specs_site_received on specs (site, received);
 
 -- Paths never speculated on (account, login, cart...): still recorded and predicted.
 alter table sites add column if not exists skip text[] not null default '{}';
+
+-- Script build that sent the view (null: built before it was sent). Tells old cached scripts from new ones.
+alter table views add column if not exists sv text;

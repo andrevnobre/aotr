@@ -1,5 +1,9 @@
 import type { Batch, CollectorEvent, Group } from "./events";
 
+declare const __AOTR_BUILD__: string | undefined;
+/** Script build, injected by build.mjs; "dev" in tests and unbundled use. */
+export const SCRIPT_BUILD: string = typeof __AOTR_BUILD__ === "string" ? __AOTR_BUILD__ : "dev";
+
 /** Sends one serialized batch. Returns false if the browser refused it. */
 export type Sender = (url: string, body: string, closing: boolean) => boolean;
 
@@ -59,7 +63,7 @@ export class Queue {
     let chunk: CollectorEvent[] = [];
     const send = (events: CollectorEvent[]) => {
       if (!events.length) return;
-      const batch: Batch = { v: 1, site: this.opts.site, sid, grp, sent: Date.now(), events };
+      const batch: Batch = { v: 1, site: this.opts.site, sid, grp, sv: SCRIPT_BUILD, sent: Date.now(), events };
       this.opts.send(this.opts.endpoint, JSON.stringify(batch), closing);
     };
     let size = 0;

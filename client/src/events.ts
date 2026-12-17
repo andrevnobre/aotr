@@ -89,6 +89,8 @@ export interface Batch {
   site: string;
   sid: string;
   grp: Group;
+  /** Script build, set at build time. */
+  sv?: string;
   sent: number;
   events: CollectorEvent[];
 }

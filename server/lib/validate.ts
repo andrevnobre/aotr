@@ -25,6 +25,8 @@ export interface Batch {
   site: string;
   sid: string;
   grp: Group;
+  /** Script build (`sv`); null from scripts built before it was sent. */
+  sv: string | null;
   events: Event[];
   dropped: number;
 }
@@ -88,6 +90,7 @@ export function parseBatch(body: string): ParseResult {
   if (!isObj(raw) || raw.v !== 1) return { ok: false, error: "bad version" };
   if (!isId(raw.site) || !isId(raw.sid)) return { ok: false, error: "bad envelope" };
   if (raw.grp !== "treatment" && raw.grp !== "control") return { ok: false, error: "bad group" };
+  if (raw.sv !== undefined && !isId(raw.sv)) return { ok: false, error: "bad envelope" };
   if (!Array.isArray(raw.events) || raw.events.length === 0 || raw.events.length > MAX_EVENTS) {
     return { ok: false, error: "bad events" };
   }
@@ -98,6 +101,6 @@ export function parseBatch(body: string): ParseResult {
   }
   return {
     ok: true,
-    batch: { site: raw.site, sid: raw.sid, grp: raw.grp, events, dropped: raw.events.length - events.length },
+    batch: { site: raw.site, sid: raw.sid, grp: raw.grp, sv: raw.sv ?? null, events, dropped: raw.events.length - events.length },
   };
 }

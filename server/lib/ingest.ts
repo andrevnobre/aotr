@@ -36,8 +36,8 @@ export type IngestResult =
 const INSERT = `
 with e as (select x from jsonb_array_elements($4::jsonb) as x),
 v as (
-  insert into views (pid, site, sid, grp, path, prev, kind, ts)
-  select x->>'pid', $1, $2, $3, x->>'path', x->>'prev', x->>'kind', to_timestamp((x->>'ts')::float8 / 1000)
+  insert into views (pid, site, sid, grp, sv, path, prev, kind, ts)
+  select x->>'pid', $1, $2, $3, $5, x->>'path', x->>'prev', x->>'kind', to_timestamp((x->>'ts')::float8 / 1000)
   from e where x->>'t' = 'view'
   on conflict do nothing returning 1
 ),
@@ -95,6 +95,7 @@ export async function ingest(db: Db, body: string, origin: string | undefined): 
     batch.sid,
     batch.grp,
     JSON.stringify(batch.events),
+    batch.sv,
   ]);
   return { status: 204, inserted: Number(rows[0]?.inserted ?? 0), dropped: batch.dropped, origin };
 }
